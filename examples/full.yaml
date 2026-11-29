@@ -1,0 +1,27 @@
+# Every option, with its default value unless noted.
+type: custom:hydration-card
+title: Hydration                  # default: "Hydration" in the language of the profile
+icon: mdi:cup-water
+target: 2000                      # daily goal, mL
+glass_size: 250                   # mL per glass in the row of glasses
+show_glasses: true
+show_buttons: true
+# Quick buttons: name (default: localized), amount in mL (0 hides the button), icon
+preset1_name: Glass
+preset1_ml: 250
+preset1_icon: mdi:cup-water
+preset2_name: Bottle
+preset2_ml: 500
+preset2_icon: mdi:bottle-tonic-outline
+preset3_name: Can
+preset3_ml: 330                   # default: 750 mL, mdi:bottle-tonic
+preset3_icon: mdi:glass-tulip
+preset4_name: Big bottle
+preset4_ml: 1000
+preset4_icon: mdi:bottle-soda-classic-outline
+# Sensors and helpers: leave them out to use the ones of the card
+source_entity: sensor.my_phone_daily_hydration   # default: found automatically
+# entity: sensor.hydration_today                 # total of the day
+# logged_entity: input_number.hydration_logged_today
+# last_entity: input_number.hydration_last_amount
+# script: script.hydration_log_water             # setting this one (or the two above) turns off the automatic helpers

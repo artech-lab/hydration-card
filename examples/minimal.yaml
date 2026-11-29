@@ -1,0 +1,3 @@
+# Nothing else is needed: the card creates its helpers the first time an
+# administrator adds water and finds the hydration sensor of the phone by itself.
+type: custom:hydration-card

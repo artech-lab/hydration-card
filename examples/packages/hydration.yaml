@@ -1,0 +1,113 @@
+# Hydration Card: the helpers of the card as a YAML package.
+#
+# The card creates the same entities by itself the first time an administrator
+# adds water: use this file only if you prefer to keep them in YAML.
+#
+# 1. Enable packages in configuration.yaml:
+#      homeassistant:
+#        packages: !include_dir_named packages
+# 2. Copy this file to /config/packages/hydration.yaml.
+# 3. Replace sensor.my_phone_daily_hydration with the hydration sensor of your phone
+#    (for example Health Connect through the companion app), or use the state
+#    template without it shown below.
+# 4. Restart Home Assistant.
+#
+# The entity ids are the ones the card looks for: no card option is needed.
+
+input_number:
+  hydration_logged_today:
+    name: Hydration logged today
+    icon: "mdi:cup-water"
+    min: 0
+    max: 10000
+    step: 1
+    mode: box
+    unit_of_measurement: mL
+  hydration_last_amount:
+    name: Hydration last amount
+    icon: "mdi:undo-variant"
+    min: 0
+    max: 5000
+    step: 1
+    mode: box
+    unit_of_measurement: mL
+
+template:
+  - sensor:
+      - name: Hydration today
+        unique_id: hydration_today
+        icon: mdi:cup-water
+        unit_of_measurement: mL
+        state_class: measurement
+        # Water of the app (in mL, converted from L, dL, cL or fl. oz.) plus the water added with the card.
+        # Without a hydration sensor of the app use instead:
+        # state: "{{ (states('input_number.hydration_logged_today') | float(0)) | round(0) | int }}"
+        state: >-
+          {% set u = (state_attr('sensor.my_phone_daily_hydration', 'unit_of_measurement') or 'ml') | lower %}{% set f = 1000 if u == 'l' else 100 if u == 'dl' else 10 if u == 'cl' else 29.5735 if u in ['fl. oz.', 'fl oz', 'oz'] else 1 %}{% set s = states('sensor.my_phone_daily_hydration') %}{{ ((s | float(0) * f if is_number(s) else 0) + (states('input_number.hydration_logged_today') | float(0))) | round(0) | int }}
+
+script:
+  hydration_log_water:
+    alias: Hydration log water
+    description: "Created by the Hydration Card. Adds an amount of water in millilitres to input_number.hydration_logged_today (a negative amount removes it) and remembers it in input_number.hydration_last_amount, so that undo can remove it again. The total of the day is the template sensor \"Hydration today\"."
+    icon: "mdi:cup-water"
+    mode: queued
+    max: 10
+    fields:
+      amount:
+        name: Amount
+        description: Millilitres of water to add; a negative amount removes it.
+        example: 250
+        selector:
+          number:
+            min: -5000
+            max: 5000
+            step: 10
+            unit_of_measurement: mL
+            mode: box
+      undo:
+        name: Undo
+        description: Remove the last amount added instead of adding one.
+        default: false
+        selector:
+          boolean: {}
+    sequence:
+      - variables:
+          current: "{{ states('input_number.hydration_logged_today') | float(0) }}"
+          last: "{{ states('input_number.hydration_last_amount') | float(0) }}"
+          undo_last: "{{ undo | default(false) | bool(false) }}"
+          change: "{{ (0 - last) if undo_last else (amount | default(0) | float(0)) }}"
+          total: "{{ [0, [10000, current + change] | min] | max }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.hydration_logged_today
+        data:
+          value: "{{ total }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.hydration_last_amount
+        data:
+          value: "{{ 0 if undo_last else ([5000, change] | min if change > 0 else last) }}"
+
+automation:
+  - id: hydration_daily_reset
+    alias: Hydration daily reset
+    description: Created by the Hydration Card. At midnight, and at startup if Home Assistant was off at midnight, sets input_number.hydration_logged_today and input_number.hydration_last_amount back to 0, so that the total of the day starts again from the hydration sensor of the app. Delete it together with the other helpers if you stop using the card.
+    mode: single
+    trigger:
+      - platform: time
+        at: "00:00:00"
+        id: midnight
+      - platform: homeassistant
+        event: start
+        id: start
+    condition:
+      - condition: template
+        value_template: "{% set t = state_attr('script.hydration_log_water', 'last_triggered') %}{{ trigger.id == 'midnight' or (t is not none and as_local(t).date() < now().date()) }}"
+    action:
+      - action: input_number.set_value
+        target:
+          entity_id:
+            - input_number.hydration_logged_today
+            - input_number.hydration_last_amount
+        data:
+          value: 0
