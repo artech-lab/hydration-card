@@ -183,7 +183,8 @@ che un amministratore aggiunge acqua.
 
 Italiano e inglese, per la card e per l'editor visuale. La lingua segue il profilo di Home Assistant; le altre
 lingue usano l'inglese. Nuove lingue sono benvenute: aggiungi un dizionario a `HYC_I18N` con le stesse chiavi
-di `en`.
+e gli stessi segnaposto di `en`. Il file della card è in UTF-8, quindi scrivi i testi normalmente, con accenti e
+lettere speciali (`"Oltre metà"`, `"Größe"`), senza escape `\uXXXX`.
 
 ## Risoluzione dei problemi
 
@@ -208,7 +209,8 @@ di `en`.
 ## Sviluppo
 
 ```bash
-npm test             # test unitari di ricerca dei sensori, formattazione, helper e traduzioni (Node 20+)
+npm test             # test unitari di ricerca dei sensori, formattazione, helper, traduzioni e codifica (Node 20+)
+node tests/check-encoding.mjs   # solo il controllo della codifica: UTF-8 senza BOM, LF, nessun carattere invisibile
 npm install && npx playwright install chromium   # una volta, per i due comandi seguenti
 npm run test:e2e     # test nel browser con un Home Assistant simulato
 npm run screenshots  # rigenera le immagini in images/ con dati dimostrativi

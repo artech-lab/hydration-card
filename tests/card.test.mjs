@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { checkText } from "./check-encoding.mjs";
 
 process.env.TZ = "UTC";
 
@@ -65,8 +66,32 @@ test("the card registers itself in the card picker", () => {
   assert.equal(ctx.window.customCards[0].preview, true);
 });
 
-test("source file is plain ASCII", () => {
-  assert.ok(/^[\x00-\x7F]*$/.test(src));
+test("the card file is UTF-8 without BOM, with LF and no invisible characters", () => {
+  const bytes = readFileSync(new URL("../dist/hydration-card.js", import.meta.url));
+  assert.deepEqual(checkText(bytes), []);
+});
+
+test("the encoding check rejects invisible, bidirectional and special characters", () => {
+  const bad = {
+    "a\u202Eb": "line 1, col 2: U+202E RIGHT-TO-LEFT OVERRIDE",
+    "ok\nx\u200By": "line 2, col 2: U+200B ZERO WIDTH SPACE",
+    "\uFEFFconst a = 1;": "line 1, col 1: U+FEFF ZERO WIDTH NO-BREAK SPACE (BOM)",
+    "x = \"a\u00A0b\";": "line 1, col 7: U+00A0 NO-BREAK SPACE",
+    "a;\r\nb;": "line 1, col 3: U+000D CARRIAGE RETURN (use LF line endings)",
+    "a\u2066b": "line 1, col 2: U+2066 LEFT-TO-RIGHT ISOLATE",
+    "a\u0007": "line 1, col 2: U+0007 CONTROL CHARACTER"
+  };
+  for (const [text, msg] of Object.entries(bad)) assert.deepEqual(checkText(text), [msg], JSON.stringify(text));
+  assert.deepEqual(checkText(Buffer.from("\uFEFFa", "utf8")), ["line 1, col 1: U+FEFF ZERO WIDTH NO-BREAK SPACE (BOM)"]);
+  assert.deepEqual(checkText(Buffer.from([0x61, 0x0a, 0xc3, 0x28])), ["line 2, byte 3: invalid UTF-8 byte 0xC3"]);
+  assert.deepEqual(checkText("Oltre metà, äöüß ÄÖÜ · → °\n\tok"), [], "normal letters and symbols are fine");
+});
+
+test("Italian texts use real accented letters, not escapes", () => {
+  assert.equal(api.HYC_I18N.it.msg_three, "Oltre metà, grande!");
+  assert.equal(api.HYC_I18N.it.ed_preset_ml, "Quantità (0 nasconde il pulsante)");
+  assert.ok(!/\\u[0-9a-fA-F]{4}/.test(src.slice(src.indexOf("const HYC_I18N"), src.indexOf("function hycLang"))),
+    "no \\uXXXX escapes in the dictionary");
 });
 
 test("nothing is stored in the browser", () => {

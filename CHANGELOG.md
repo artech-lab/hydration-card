@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The card source is now UTF-8: translations no longer need `\uXXXX` escapes. CI checks the encoding and
+  rejects invisible or bidirectional control characters.
+
 ### Fixed
 
 - **Undo** did nothing when the script had been saved with its keys in alphabetical order (as some tools,

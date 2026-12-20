@@ -177,7 +177,8 @@ time an administrator adds water.
 
 English and Italian, for the card and the visual editor. The language follows the Home Assistant profile;
 any other language falls back to English. Contributions of new languages are welcome: add a dictionary to
-`HYC_I18N` with the same keys as `en`.
+`HYC_I18N` with the same keys and placeholders as `en`. The card file is UTF-8, so write the texts normally,
+with their accents and special letters (`"Oltre metà"`, `"Größe"`), without `\uXXXX` escapes.
 
 ## Troubleshooting
 
@@ -201,7 +202,8 @@ any other language falls back to English. Contributions of new languages are wel
 ## Development
 
 ```bash
-npm test             # unit tests of discovery, formatting, helpers and translations (Node 20+)
+npm test             # unit tests of discovery, formatting, helpers, translations and the encoding (Node 20+)
+node tests/check-encoding.mjs   # only the encoding check: UTF-8 without BOM, LF, no invisible characters
 npm install && npx playwright install chromium   # once, for the two commands below
 npm run test:e2e     # browser tests with a simulated Home Assistant
 npm run screenshots  # regenerates the images in images/ with demo data

@@ -27,7 +27,8 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * The source is plain ASCII: non-ASCII characters are written as \u escapes.
+ * The source is UTF-8 (no BOM, LF line endings): texts use normal characters;
+ * invisible or special-whitespace characters stay \u escapes with a comment.
  */
 
 const HYC_VERSION = "1.0.0";
@@ -150,7 +151,7 @@ const HYC_I18N = {
     msg_start: "Bicchiere all'asciutto: si comincia!",
     msg_quarter: "Buona partenza, avanti tutta!",
     msg_half: "A buon punto: mantieni il ritmo",
-    msg_three: "Oltre met\u00e0, grande!",
+    msg_three: "Oltre metà, grande!",
     msg_almost: "Ci sei quasi: ultimo sorso!",
     msg_done: "Obiettivo raggiunto, idratazione al top!",
     glasses: "{full} su {total} bicchieri da {size}",
@@ -161,7 +162,7 @@ const HYC_I18N = {
     details: "Dettagli dell'idratazione di oggi",
     error: "errore",
     setting_up: "Creazione degli helper in Home Assistant...",
-    need_admin: "Per iniziare un amministratore aggiunge acqua una volta: la card crea cos\u00ec i suoi helper in Home Assistant.",
+    need_admin: "Per iniziare un amministratore aggiunge acqua una volta: la card crea così i suoi helper in Home Assistant.",
     setup_fail: "Impossibile creare gli helper: {error}",
     no_script: "Script non trovato: {script}",
     log_fail: "Impossibile aggiungere l'acqua: {error}",
@@ -177,13 +178,13 @@ const HYC_I18N = {
     ed_show_buttons: "Pulsanti rapidi",
     ed_preset: "Pulsante {n}",
     ed_preset_name: "Nome",
-    ed_preset_ml: "Quantit\u00e0 (0 nasconde il pulsante)",
+    ed_preset_ml: "Quantità (0 nasconde il pulsante)",
     ed_preset_icon: "Icona",
     ed_entities: "Sensori e helper",
     ed_source_entity: "Sensore di idratazione dell'app (sommato al totale)",
     ed_entity: "Totale del giorno",
     ed_logged_entity: "Acqua aggiunta oggi",
-    ed_last_entity: "Ultima quantit\u00e0 (per annullare)",
+    ed_last_entity: "Ultima quantità (per annullare)",
     ed_script: "Script che aggiunge acqua",
     ed_hp_title: "Helper in Home Assistant",
     ed_hp_desc: "L'acqua che aggiungi resta in Home Assistant, non nel browser: due helper numerici, un sensore template \"Hydration today\" con il totale del giorno (acqua dell'app compresa), uno script che aggiunge acqua e un'automazione che riparte da zero a mezzanotte. La card li crea da sola la prima volta che un amministratore aggiunge acqua.",
@@ -191,11 +192,11 @@ const HYC_I18N = {
     ed_hp_busy: "Creazione...",
     ed_hp_ready: "Pronta: {n} di {total} helper trovati.",
     ed_hp_missing: "{n} di {total} helper trovati: quelli mancanti vengono creati la prima volta che un amministratore aggiunge acqua.",
-    ed_hp_done: "Fatto: {created} creati, {reused} gi\u00e0 presenti.",
-    ed_hp_fail: "Non \u00e8 stato possibile creare tutti gli helper: {error}",
-    ed_hp_admin: "Solo un amministratore pu\u00f2 creare gli helper.",
+    ed_hp_done: "Fatto: {created} creati, {reused} già presenti.",
+    ed_hp_fail: "Non è stato possibile creare tutti gli helper: {error}",
+    ed_hp_admin: "Solo un amministratore può creare gli helper.",
     ed_hp_custom: "Script personalizzato: la card non crea helper.",
-    ed_hp_repaired: "Lo script \"Hydration log water\" \u00e8 stato aggiornato: Annulla funziona di nuovo.",
+    ed_hp_repaired: "Lo script \"Hydration log water\" è stato aggiornato: Annulla funziona di nuovo.",
     ed_src_done: "Il totale del giorno ora somma {source}.",
     ed_src_none: "Il totale del giorno ora conta solo l'acqua aggiunta qui.",
     ed_src_fail: "Impossibile aggiornare il totale del giorno: {error}"

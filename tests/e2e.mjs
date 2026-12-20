@@ -301,6 +301,27 @@ assert.equal((await hp(".hyc-hp button")).hidden, true);
 assert.equal((await hp(".hyc-hp-s")).text, "Solo un amministratore può creare gli helper.");
 console.log("ok - editor");
 
+// 6b. texts with non-ASCII letters are shown exactly as given
+const INTL = "Acqua äöüß ÄÖÜ — perché è già così";
+await page.evaluate((t) => { const ha = window.makeHA("it", {}); ha.helpers(1250, 500, 0); window.mount({ title: t }); }, INTL);
+await settle();
+assert.equal(await q(".htitle"), INTL);
+const SENSOR = "Bevande äöüß ÄÖÜ però più";
+await page.evaluate((n) => {
+  const ha = window.makeHA("it", { admin: true });
+  ha.helpers(750, 0, 0);
+  ha.set("sensor.bevande", 300, { unit_of_measurement: "mL", friendly_name: n }, { device_id: "x" });
+  window.mountEditor({ type: "custom:hydration-card" });
+}, SENSOR);
+await page.waitForFunction(() => window.editor.querySelector(".hyc-hp-s"), null, { timeout: 5000 });
+await page.evaluate(() => {
+  const f = window.editor.querySelector("ha-form");
+  f.dispatchEvent(new CustomEvent("value-changed", { detail: { value: Object.assign({}, f.data, { source_entity: "sensor.bevande" }) } }));
+});
+await page.waitForFunction(() => /ora somma/.test(window.editor.querySelector(".hyc-hp-s").textContent), null, { timeout: 5000 });
+assert.equal((await hp(".hyc-hp-s")).text, "Il totale del giorno ora somma " + SENSOR + ".");
+console.log("ok - non-ASCII texts shown as given");
+
 // 7. a script of 1.0.0 (one variables step, keys reordered) is repaired before its first use
 // (a fresh page: the check runs once per page)
 await page.goto("about:blank");
