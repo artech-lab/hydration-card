@@ -68,5 +68,5 @@ First public release.
 - YAML package `examples/packages/hydration.yaml` with the same helpers.
 
 [Unreleased]: https://github.com/artech-lab/hydration-card/compare/v2.0.0...HEAD
-[2.0.0]: https://github.com/artech-lab/hydration-card/compare/v1.0.0...v2.0.0
+[2.0.0]: https://github.com/artech-lab/hydration-card/releases/tag/v2.0.0
 [1.0.0]: https://github.com/artech-lab/hydration-card/releases/tag/v1.0.0
