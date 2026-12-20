@@ -55,6 +55,10 @@ window.makeHA = function (lang, opts) {
         if (msg.type === "config/entity_registry/list") return registry;
         if (msg.type === "config/entity_registry/update") return {};
         if (msg.type === "config/entity_registry/get") return registry.find((e) => e.entity_id === msg.entity_id) || null;
+        if (msg.type === "recorder/statistics_during_period") {
+          if (!ha.stats) throw { code: "unknown_command", message: "no recorder" };
+          return { [msg.statistic_ids[0]]: ha.stats };
+        }
         if (msg.type === "input_number/create") {
           const id = "input_number." + slug(msg.name);
           registry.push({ entity_id: id, platform: "input_number", unique_id: slug(msg.name) });
@@ -134,7 +138,7 @@ window.mountEditor = function (config) {
 </script>`;
 
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
-const page = await browser.newPage();
+const page = await browser.newPage({ timezoneId: "UTC" });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 await page.setContent(STUBS);
@@ -147,7 +151,7 @@ const hidden = (sel) => page.evaluate((s) => window.card.shadowRoot.querySelecto
 const settle = () => page.waitForTimeout(60);
 
 // 1. zero configuration, before the helpers exist: the water of the app
-await page.evaluate(() => { window.makeHA("en", { admin: true }); window.mount({}); });
+await page.evaluate(() => { window.makeHA("en", { admin: true }); window.mount({ layout: "classic" }); });
 await settle();
 assert.equal(await q(".htitle"), "Hydration");
 assert.equal(await q("#hsub"), "goal 2.00 L");
@@ -160,7 +164,7 @@ assert.equal(await hidden("#src"), true);
 assert.equal(await hidden("#undo"), true);
 assert.equal(await q("#cupcap"), "3 of 8 glasses of 250 mL");
 assert.deepEqual(await page.evaluate(() => [...window.card.shadowRoot.querySelectorAll(".pb")].map((b) => b.textContent)),
-  ["Glass+250 mL", "Bottle+500 mL", "Bottle+750 mL", "Big bottle+1 L"]);
+  ["Sip+150 mL", "Glass+250 mL", "Bottle+500 mL", "Big bottle+750 mL"]);
 assert.equal(await page.evaluate(() => window.card.shadowRoot.querySelectorAll(".cups ha-icon.full").length), 3);
 assert.deepEqual(await page.evaluate(() => window.HA.log.ws.length + window.HA.log.api.length), 0, "nothing created by just showing the card");
 console.log("ok - zero configuration before the setup");
@@ -188,7 +192,7 @@ console.log("ok - helpers created on the first water added");
 
 
 // 3. a user who is not an administrator, before the setup: a note, nothing created
-await page.evaluate(() => { window.makeHA("it", { admin: false }); window.mount({}); });
+await page.evaluate(() => { window.makeHA("it", { admin: false }); window.mount({ layout: "classic" }); });
 await settle();
 await page.evaluate(() => window.card.shadowRoot.querySelector(".pb").click());
 await page.waitForFunction(() => !window.card.shadowRoot.getElementById("note").hidden);
@@ -197,7 +201,7 @@ assert.deepEqual(await page.evaluate(() => [window.HA.log.ws.length, window.HA.l
 console.log("ok - a user who is not an administrator");
 
 // 4. after the setup: total, detail of the sources, undo
-await page.evaluate(() => { const ha = window.makeHA("en", { admin: false }); ha.helpers(1250, 500, 250); window.mount({}); });
+await page.evaluate(() => { const ha = window.makeHA("en", { admin: false }); ha.helpers(1250, 500, 250); window.mount({ layout: "classic" }); });
 await settle();
 assert.equal(await q("#v"), "1.25 L");
 assert.equal(await q("#chip"), "63%");
@@ -211,9 +215,9 @@ await page.evaluate(() => window.card.shadowRoot.getElementById("ubtn").click())
 await page.waitForFunction(() => window.HA.log.services.length === 1);
 await page.waitForFunction(() => window.card.shadowRoot.getElementById("toast").textContent !== "");
 assert.equal(await q("#toast"), "-250 mL");
-await page.evaluate(() => window.card.shadowRoot.querySelector('.pb[data-ml="1000"]').click());
+await page.evaluate(() => window.card.shadowRoot.querySelector('.pb[data-ml="750"]').click());
 await page.waitForFunction(() => window.HA.log.services.length === 2);
-assert.deepEqual(await page.evaluate(() => window.HA.log.services[1]), ["script", "hydration_log_water", { amount: 1000 }],
+assert.deepEqual(await page.evaluate(() => window.HA.log.services[1]), ["script", "hydration_log_water", { amount: 750 }],
   "a user who is not an administrator adds water once the helpers exist");
 assert.equal(await page.evaluate(() => window.HA.log.ws.length + window.HA.log.api.length), 0);
 // a new state from Home Assistant updates the card in place
@@ -230,7 +234,7 @@ await page.evaluate(() => window.card.shadowRoot.getElementById("wrap").click())
 await page.evaluate(() => window.card.shadowRoot.getElementById("wrap").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })));
 assert.deepEqual(await page.evaluate(() => window.HA.log.more), ["sensor.hydration_today", "sensor.hydration_today"]);
 await page.evaluate(() => { const ha = window.makeHA("it", {}); ha.helpers(1250, 500, 0);
-  window.mount({ target: 2500, show_buttons: false, title: "Acqua", preset1_name: "X" }); });
+  window.mount({ layout: "classic", target: 2500, show_buttons: false, title: "Acqua", preset1_name: "X" }); });
 await settle();
 assert.equal(await q(".htitle"), "Acqua");
 assert.equal(await q("#hsub"), "obiettivo 2,50 L");
@@ -240,14 +244,14 @@ assert.equal(await q("#msg"), "Oltre metà, grande!");
 assert.equal(await q("#cupcap"), "5 su 10 bicchieri da 250 mL");
 assert.equal(await page.evaluate(() => window.card.shadowRoot.querySelector(".add")), null, "no quick buttons");
 // an explicit total sensor that is unavailable
-await page.evaluate(() => { const ha = window.makeHA("en", {}); ha.set("sensor.mine", "unavailable", {}); window.mount({ entity: "sensor.mine" }); });
+await page.evaluate(() => { const ha = window.makeHA("en", {}); ha.set("sensor.mine", "unavailable", {}); window.mount({ layout: "classic", entity: "sensor.mine" }); });
 await settle();
 assert.equal(await q("#v"), "--");
 assert.equal(await q("#chip"), "--%");
 assert.equal(await q("#rem"), "sensor not available");
 assert.equal(await hidden("#cups"), true);
 // no hydration sensor of the app and no helpers yet: nothing drunk yet
-await page.evaluate(() => { window.makeHA("en", { phone: false }); window.mount({}); });
+await page.evaluate(() => { window.makeHA("en", { phone: false }); window.mount({ layout: "classic" }); });
 await settle();
 assert.equal(await q("#v"), "0.00 L");
 assert.equal(await q("#msg"), "Empty glass: let's start!");
@@ -266,7 +270,9 @@ assert.equal((await hp(".hyc-hp button")).text, "Create now");
 assert.equal((await hp(".hyc-hp button")).hidden, false);
 const data = await page.evaluate(() => window.editor.querySelector("ha-form").data);
 assert.equal(data.source_entity, "sensor.phone_daily_hydration", "the form shows the sensor found");
-assert.equal(data.preset1_name, "Glass");
+assert.equal(data.preset1_name, "Sip");
+assert.equal(data.layout, "body");
+assert.equal(data.primary_preset, "2", "the select gets a string");
 assert.equal(data.entity, undefined, "no helper yet");
 await page.evaluate(() => window.editor.querySelector(".hyc-hp button").click());
 await page.waitForFunction(() => /^Done:/.test(window.editor.querySelector(".hyc-hp-s").textContent), null, { timeout: 15000 });
@@ -303,7 +309,7 @@ console.log("ok - editor");
 
 // 6b. texts with non-ASCII letters are shown exactly as given
 const INTL = "Acqua äöüß ÄÖÜ — perché è già così";
-await page.evaluate((t) => { const ha = window.makeHA("it", {}); ha.helpers(1250, 500, 0); window.mount({ title: t }); }, INTL);
+await page.evaluate((t) => { const ha = window.makeHA("it", {}); ha.helpers(1250, 500, 0); window.mount({ layout: "classic", title: t }); }, INTL);
 await settle();
 assert.equal(await q(".htitle"), INTL);
 const SENSOR = "Bevande äöüß ÄÖÜ però più";
@@ -337,7 +343,7 @@ await page.evaluate(() => {
       total: "{{ [0, [10000, current + change] | min] | max }}", undo_last: "{{ undo | default(false) | bool(false) }}" } },
     { action: "input_number.set_value", target: { entity_id: "input_number.hydration_logged_today" }, data: { value: "{{ total }}" } },
     { action: "input_number.set_value", target: { entity_id: "input_number.hydration_last_amount" }, data: { value: "x" } }] };
-  window.mount({});
+  window.mount({ layout: "classic" });
 });
 await settle();
 await page.evaluate(() => window.card.shadowRoot.getElementById("ubtn").click());
@@ -351,6 +357,150 @@ await page.evaluate(() => window.mountEditor({ type: "custom:hydration-card" }))
 await page.waitForFunction(() => /was updated/.test((window.editor.querySelector(".hyc-hp-s") || {}).textContent || ""), null, { timeout: 5000 });
 assert.equal(await page.evaluate(() => window.HA.log.api.filter((c) => c.method === "GET").length), 1, "checked once per page");
 console.log("ok - a script of 1.0.0 is repaired");
+
+// 8. the body layout, at a fixed time: 13:00 UTC, default schedule 07:00-23:00, goal 2.5 L
+await page.clock.setFixedTime(new Date("2026-06-15T13:00:00Z"));
+const sp = (t) => (t == null ? t : t.replace(/\s+/g, " "));
+const day = 86400000, today = Date.parse("2026-06-15T00:00:00Z");
+const STATS = [5, 4, 3, 2, 1].map((i) => ({ start: today - i * day, end: today - (i - 1) * day, max: i === 5 ? 1800 : 2600 }));
+const body = (lang, total, last, cfg, opts) => page.evaluate(([lang, total, last, cfg, opts, stats]) => {
+  const ha = window.makeHA(lang, Object.assign({ admin: false }, opts));
+  ha.helpers(total, 500, last);
+  ha.stats = opts && opts.noStats ? null : stats;
+  window.mount(Object.assign({ target: 2500 }, cfg));
+}, [lang, total, last, cfg || {}, opts || {}, STATS]);
+const zone = (k) => page.evaluate((k) => {
+  const z = window.card.shadowRoot.querySelector('.zone[data-z="' + k + '"]');
+  return { on: z.classList.contains("on"), sub: z.querySelector(".zs").textContent, check: !z.querySelector("ha-icon").hidden,
+    dot: window.card.shadowRoot.querySelector('.dot[data-z="' + k + '"]').classList.contains("on") };
+}, k);
+await body("en", 1250, 250);
+await settle();
+assert.equal(await q(".bt"), "Hydration");
+assert.equal(await q("#streakt"), "4-day streak");
+assert.equal(await hidden("#streak"), false);
+assert.equal(await q("#v"), "1.25 L");
+assert.equal(await q("#of"), "of 2.50 L · 50%");
+assert.equal(await q("#msg"), "Past halfway, it shows!");
+assert.equal(await q("#sub"), "5 glasses to go · on track with today's pace");
+assert.equal(await q(".bnote"), "Schedule: a glass when you wake up, then spread out until 2 h before bed.");
+assert.deepEqual(await zone("muscles"), { on: true, sub: "reached", check: true, dot: true });
+const mind = await zone("mind");
+assert.deepEqual([mind.on, sp(mind.sub), mind.check, mind.dot], [false, "2.50 L by 9:00 PM", false, false]);
+assert.equal(sp((await zone("energy")).sub), "1.50 L by 3:00 PM");
+const b8 = await page.evaluate(() => {
+  const r = window.card.shadowRoot;
+  return { water: r.getElementById("water").style.transform, fig: r.getElementById("fig").getAttribute("aria-label"),
+    btns: [...r.querySelectorAll(".bp")].map((b) => b.textContent + (b.classList.contains("main") ? "*" : "")),
+    undo: [r.getElementById("ubtn").disabled, r.getElementById("ubtn").getAttribute("aria-label")],
+    links: [...r.querySelectorAll("#links path")].map((p) => p.getAttribute("class")),
+    color: r.querySelector("ha-card").style.getPropertyValue("--hyc-water"),
+    grid: window.card.getGridOptions(), stats: window.HA.log.ws.filter((m) => m.type === "recorder/statistics_during_period") };
+});
+assert.equal(b8.water, "translateY(134px)", "level: 256 - (256 - 12) * 0.5");
+assert.equal(b8.fig, "1.25 L of 2.50 L. Tap to add 250 mL");
+assert.deepEqual(b8.btns, ["+150Sip", "+250Glass*", "+500Bottle", "+750Big bottle"]);
+assert.deepEqual(b8.undo, [false, "Undo last addition (+250 mL)"]);
+assert.deepEqual(b8.links, ["", "", "on"], "a solid curve for the zone reached");
+assert.equal(b8.color, "var(--info-color, #03a9f4)");
+assert.deepEqual(b8.grid, { columns: 12, rows: "auto", min_columns: 6 });
+assert.equal(b8.stats.length, 1);
+assert.deepEqual([b8.stats[0].statistic_ids, b8.stats[0].period, b8.stats[0].types, b8.stats[0].units],
+  [["sensor.hydration_today"], "day", ["max"], { volume: "mL" }]);
+assert.equal(Date.parse(b8.stats[0].end_time) - Date.parse(b8.stats[0].start_time), 60 * day);
+// new states do not read the statistics again
+for (let i = 0; i < 3; i++) await page.evaluate((v) => { window.HA.set("sensor.hydration_today", v, { unit_of_measurement: "mL" }); window.HA.push(); }, 1300 + i * 10);
+await settle();
+assert.equal(await page.evaluate(() => window.HA.log.ws.filter((m) => m.type === "recorder/statistics_during_period").length), 1);
+console.log("ok - body layout: figure, zones, schedule, streak");
+
+// tap on the figure and on a zone label: the main amount; the total: details; undo
+await page.evaluate(() => window.card.shadowRoot.getElementById("fig").click());
+await page.waitForFunction(() => window.HA.log.services.length === 1);
+await page.waitForFunction(() => window.card.shadowRoot.getElementById("toast").textContent !== "");
+assert.deepEqual(await page.evaluate(() => window.HA.log.services[0]), ["script", "hydration_log_water", { amount: 250 }]);
+assert.equal(await q("#toast"), "+250 mL");
+await page.waitForTimeout(200);
+await page.evaluate(() => window.card.shadowRoot.querySelector('.zone[data-z="mind"] .zs').click());
+await page.waitForFunction(() => window.HA.log.services.length === 2);
+await page.waitForTimeout(50);
+await page.evaluate(() => window.card.shadowRoot.querySelector('.bp[data-ml="500"]').click());
+await page.waitForFunction(() => window.HA.log.services.length === 3);
+assert.deepEqual(await page.evaluate(() => window.HA.log.services[2]), ["script", "hydration_log_water", { amount: 500 }]);
+await page.waitForTimeout(50);
+await page.evaluate(() => window.card.shadowRoot.getElementById("ubtn").click());
+await page.waitForFunction(() => window.HA.log.services.length === 4);
+assert.deepEqual(await page.evaluate(() => window.HA.log.services[3]), ["script", "hydration_log_water", { undo: true }]);
+await page.evaluate(() => window.card.shadowRoot.getElementById("valbox").click());
+assert.deepEqual(await page.evaluate(() => window.HA.log.more), ["sensor.hydration_today"]);
+// press and hold the figure for 500 ms: details, nothing added
+await page.evaluate(() => window.card.shadowRoot.getElementById("fig").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 })));
+await page.waitForTimeout(650);
+await page.evaluate(() => { const f = window.card.shadowRoot.getElementById("fig"); f.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); f.click(); });
+await settle();
+assert.deepEqual(await page.evaluate(() => [window.HA.log.more.length, window.HA.log.services.length]), [2, 4]);
+// keyboard: the figure and the total are real buttons
+assert.deepEqual(await page.evaluate(() => [...window.card.shadowRoot.querySelectorAll("button")].slice(0, 2).map((b) => b.id)), ["fig", "valbox"]);
+console.log("ok - body layout: tap, hold, buttons and undo");
+
+// Italian, woman, goal exceeded: every zone reached, streak with today
+await body("it", 2600, 0, { figure: "woman", title: "Acqua" });
+await settle();
+assert.equal(await q(".bt"), "Acqua");
+assert.equal(await q("#streakt"), "5 giorni di fila");
+assert.equal(await q("#of"), "di 2,50 L · 104%");
+assert.equal(await q("#msg"), "Pieno fino alla testa!");
+assert.equal(await q("#sub"), "obiettivo superato di 0,10 L");
+for (const k of ["mind", "energy", "muscles"]) assert.deepEqual(await zone(k), { on: true, sub: "raggiunto", check: true, dot: true });
+assert.deepEqual(await page.evaluate(() => [window.card.shadowRoot.getElementById("water").style.transform,
+  window.card.shadowRoot.getElementById("ubtn").disabled, window.card.shadowRoot.getElementById("ubtn").getAttribute("aria-label"),
+  window.card.shadowRoot.getElementById("fig").getAttribute("aria-label")]),
+  ["translateY(30.1px)", true, "Niente da annullare", "2,60 L di 2,50 L. Tocca per aggiungere 250 mL"]);
+assert.equal(await q(".bnote"), "Orari: un bicchiere al risveglio, poi distribuito fino a 2 h prima di dormire.");
+console.log("ok - body layout in Italian with the woman figure");
+
+// behind the plan, no statistics (no chip, no error), wake-up time from an entity, theme color, main button
+await body("en", 300, 0, { primary_preset: 4, color: "teal" }, { noStats: true, phone: false });
+await settle();
+assert.equal(await hidden("#streak"), true);
+assert.equal(await q("#msg"), "One glass now and you are back on track");
+assert.equal(await q("#sub"), "9 glasses to go · 870 mL behind today's pace");
+assert.equal(await page.evaluate(() => window.card.shadowRoot.querySelector(".bp.main").dataset.ml), "750");
+assert.equal(await page.evaluate(() => window.card.shadowRoot.querySelector("ha-card").style.getPropertyValue("--hyc-water")), "var(--teal-color)");
+await page.evaluate(() => { const ha = window.makeHA("en", {}); ha.helpers(1000, 500, 0);
+  ha.set("input_datetime.wake_up", "09:00:00", { has_date: false, has_time: true });
+  window.mount({ target: 2500, wake_entity: "input_datetime.wake_up", bed_time: "23:30" }); });
+await settle();
+assert.equal(sp((await zone("energy")).sub), "1.50 L by 4:15 PM", "wake up at 09:00 from the entity, stop at 21:30: 970 min, rounded");
+assert.equal(sp((await zone("mind")).sub), "2.50 L by 9:30 PM");
+console.log("ok - body layout: pace, entities and options");
+
+// options off, narrow card, reduced motion
+await body("en", 1250, 250, { show_zones: false, show_streak: false, show_schedule_note: false, show_buttons: false });
+await settle();
+const off = await page.evaluate(() => { const r = window.card.shadowRoot;
+  return [!!r.getElementById("zones"), !!r.getElementById("links"), r.getElementById("stage").classList.contains("nozones"),
+    !!r.querySelector(".bnote"), !!r.getElementById("grid"), r.getElementById("streak").hidden, r.getElementById("fig").getAttribute("aria-label")]; });
+assert.deepEqual(off, [false, false, true, false, false, true, "1.25 L of 2.50 L"]);
+await page.evaluate(() => window.card.shadowRoot.getElementById("fig").click());
+assert.deepEqual(await page.evaluate(() => [window.HA.log.more, window.HA.log.services.length]), [["sensor.hydration_today"], 0],
+  "without buttons a tap opens the details");
+await page.evaluate(() => { document.getElementById("host").style.width = "300px"; });
+await body("it", 1250, 250);
+await page.waitForTimeout(150);
+const narrow = await page.evaluate(() => { const r = window.card.shadowRoot;
+  return [getComputedStyle(r.getElementById("zones")).flexDirection, getComputedStyle(r.getElementById("links")).display,
+    r.querySelector(".zones").getBoundingClientRect().top > r.getElementById("fig").getBoundingClientRect().bottom - 1]; });
+assert.deepEqual(narrow, ["row", "none", true], "under 340 px the zones go below the figure");
+await page.evaluate(() => { document.getElementById("host").style.width = "440px"; });
+await page.emulateMedia({ reducedMotion: "reduce" });
+await body("en", 1250, 250);
+await settle();
+const still = await page.evaluate(() => { const r = window.card.shadowRoot; const g = (s) => getComputedStyle(r.querySelector(s));
+  return [g(".wv1").animationName, g(".wv2").animationName, g(".bub").display, g(".water").transitionDuration, g(".toast").transitionDuration]; });
+assert.deepEqual(still, ["none", "none", "none", "0s", "0s"]);
+await page.emulateMedia({ reducedMotion: "no-preference" });
+console.log("ok - body layout: options, narrow card, reduced motion");
 
 assert.deepEqual(errors, [], "no page errors");
 await browser.close();

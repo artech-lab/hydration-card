@@ -1,7 +1,7 @@
 {
   "name": "hydration-card",
-  "version": "1.0.0",
-  "description": "Home Assistant dashboard card for the water you drink each day: animated glass, daily goal, quick buttons to add a glass or a bottle, undo.",
+  "version": "2.0.0",
+  "description": "Home Assistant dashboard card for the water you drink each day: a figure that fills up with water, daily goal, drinking schedule, streak, quick buttons, undo.",
   "private": true,
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/artech-lab/hydration-card",

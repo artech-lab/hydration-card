@@ -23,6 +23,9 @@ const ctx = {
 vm.createContext(ctx);
 vm.runInContext(
   src + "\n;globalThis.__api = { HYC_I18N, HYC_DEFAULTS, HYC_HELPERS, HYC_HELPER_ORDER, HYC_MAX_DAY, HYC_MAX_ONE," +
+  " HYC_FIGURES, HYC_ZONES, HYC_VIEWBOX, hycStageKey, hycParseTime, hycTimeZone, hycMinutesIn, hycDateKey, hycEntityMinutes," +
+  " hycWakeBed, hycSchedule, hycPace, hycZones, hycStreak, hycClock, hycDueClock, hycColor, hycGlassesLeft, hycPrimary," +
+  " hycFigureSvg, hycWaterLevel," +
   " hycLang, hycLocale, hycT, hycEsc, hycNumber, hycLitres, hycAmount, hycFactor, hycStateMl, hycMessageKey," +
   " hycSlug, hycHelperId, hycFind, hycDiscoverSource, hycResolve, hycSetupState, hycTotalTemplate," +
   " hycScriptConfig, hycAutomationConfig, hycCreateHelpers, hycUpdateSource, hycPresets, hycEditorSchema," +
@@ -117,7 +120,9 @@ test("every editor field has a label in every language", () => {
   const names = [];
   const walk = (list) => list.forEach((s) => (s.schema ? walk(s.schema) : names.push(s.name)));
   walk(api.hycEditorSchema("en"));
-  assert.ok(names.includes("preset4_icon") && names.includes("script") && names.includes("source_entity"));
+  walk(api.hycEditorSchema("en", { layout: "classic" }));
+  for (const n of ["preset4_icon", "script", "source_entity", "layout", "figure", "color", "wake_time", "bed_entity",
+    "show_zones", "show_streak", "show_schedule_note", "primary_preset", "icon", "show_glasses"]) assert.ok(names.includes(n), n);
   for (const lang of Object.keys(api.HYC_I18N)) {
     for (const n of names) {
       const label = api.hycLabel(lang, n);
@@ -125,7 +130,15 @@ test("every editor field has a label in every language", () => {
     }
   }
   const titles = api.hycEditorSchema("it").filter((s) => s.type === "expandable").map((s) => s.title);
-  assert.deepEqual(plain(titles), ["Pulsante 1", "Pulsante 2", "Pulsante 3", "Pulsante 4", "Sensori e helper"]);
+  assert.deepEqual(plain(titles), ["Orari", "Pulsante 1", "Pulsante 2", "Pulsante 3", "Pulsante 4", "Sensori e helper"]);
+  /* options of the selects are localized */
+  const layout = api.hycEditorSchema("it").find((s) => s.name === "layout");
+  assert.deepEqual(plain(layout.selector.select.options), [{ value: "body", label: "Corpo che si riempie d'acqua" },
+    { value: "classic", label: "Bicchiere classico" }]);
+  /* each layout shows only its own options */
+  const flat = (cfg) => { const out = []; const w = (l) => l.forEach((x) => (x.schema ? w(x.schema) : out.push(x.name))); w(api.hycEditorSchema("en", cfg)); return out; };
+  assert.ok(!flat({}).includes("show_glasses") && !flat({}).includes("icon"));
+  assert.ok(!flat({ layout: "classic" }).includes("figure") && !flat({ layout: "classic" }).includes("wake_time"));
 });
 
 test("language follows Home Assistant, then the browser, then English", () => {
@@ -171,9 +184,184 @@ test("values are read in mL from any volume unit", () => {
   assert.equal(api.hycFactor(" cL "), 10);
 });
 
-test("messages for every stage of the goal", () => {
-  assert.deepEqual([0, 0.1, 0.3, 0.6, 0.9, 1, 1.4].map(api.hycMessageKey),
+test("messages of the classic layout for every stage of the goal", () => {
+  assert.deepEqual([0, 0.1, 0.3, 0.6, 0.9, 1, 1.4].map(api.hycStageKey),
     ["msg_start", "msg_quarter", "msg_half", "msg_three", "msg_almost", "msg_done", "msg_done"]);
+});
+
+test("messages of the body layout follow the goal and the pace", () => {
+  const m = api.hycMessageKey;
+  assert.equal(m(0, "on"), "bmsg_start");
+  assert.equal(m(0, null), "bmsg_start");
+  assert.equal(m(0, "behind"), "bmsg_behind", "behind wins over the start");
+  assert.equal(m(0.3, "ahead"), "bmsg_ahead");
+  assert.equal(m(0.3, "on"), "bmsg_on_low");
+  assert.equal(m(0.49, null), "bmsg_on_low");
+  assert.equal(m(0.5, "on"), "bmsg_on_high");
+  assert.equal(m(0.8, "behind"), "bmsg_behind");
+  assert.equal(m(1, "behind"), "bmsg_done");
+  assert.equal(m(1.3, "ahead"), "bmsg_done");
+});
+
+test("drinking schedule: a glass after waking up, then even until 2 h before bed", () => {
+  const sch = api.hycSchedule(2500, 250, 7 * 60, 23 * 60);
+  assert.deepEqual([sch.wake, sch.bed, sch.stop], [420, 1380, 1260]);
+  assert.equal(sch.dueTime(750), 630, "0.75 L by 10:30");
+  assert.equal(sch.dueTime(1500), 900, "1.50 L by 15:00");
+  assert.equal(sch.dueTime(2500), 1260, "2.50 L by 21:00");
+  assert.equal(sch.dueTime(250), 450, "the first glass by 07:30");
+  assert.equal(sch.expected(6 * 60), 0, "nothing before waking up");
+  assert.equal(sch.expected(420), 0);
+  assert.equal(sch.expected(435), 125, "half of the first glass after 15 minutes");
+  assert.equal(sch.expected(450), 250);
+  assert.equal(sch.expected(630), 750);
+  assert.equal(sch.expected(900), 1500);
+  assert.equal(sch.expected(1260), 2500);
+  assert.equal(sch.expected(1430), 2500, "the goal after the stop");
+  for (const ml of [100, 600, 1200, 2000]) assert.ok(Math.abs(sch.expected(sch.dueTime(ml)) - ml) < 1e-9, "inverse " + ml);
+});
+
+test("drinking schedule: bed after midnight and a short day", () => {
+  /* wake up at 10:00, sleep at 01:00: the stop is at 23:00 */
+  const late = api.hycSchedule(2000, 250, 600, 60);
+  assert.deepEqual([late.bed, late.stop], [1500, 1380]);
+  assert.equal(late.dueTime(2000), 1380);
+  assert.equal(late.expected(1380), 2000);
+  assert.equal(late.expected(300), 0, "after the midnight reset, before waking up");
+  assert.ok(late.expected(1000) > 0 && late.expected(1000) < 2000);
+  /* bed time later than midnight past the stop */
+  const night = api.hycSchedule(2000, 250, 900, 120);
+  assert.equal(night.stop, 1440, "stop at midnight");
+  /* less than 4 h: everything even between waking up and bed */
+  const short = api.hycSchedule(1000, 250, 600, 780);
+  assert.deepEqual([short.stop, short.dueTime(500), short.expected(690), short.expected(780)], [780, 690, 500, 1000]);
+  /* the same times: a full day */
+  assert.equal(api.hycSchedule(2000, 250, 420, 420).bed, 420 + 1440);
+});
+
+test("pace: ahead from +150 mL, on track down to -100 mL", () => {
+  const st = (t, e) => api.hycPace(t, e).state;
+  assert.equal(st(1150, 1000), "ahead");
+  assert.equal(st(1149, 1000), "on");
+  assert.equal(st(1000, 1000), "on");
+  assert.equal(st(900, 1000), "on");
+  assert.equal(st(899, 1000), "behind");
+  assert.equal(api.hycPace(700, 1000).diff, -300);
+});
+
+test("zones at 30%, 60% and 100% of the goal", () => {
+  const z = plain(api.hycZones(1500, 2500));
+  assert.deepEqual(z.map((x) => [x.key, x.point, x.ml, x.reached]),
+    [["mind", "head", 2500, false], ["energy", "chest", 1500, true], ["muscles", "leg", 750, true]]);
+  assert.deepEqual(plain(api.hycZones(749, 2500)).map((x) => x.reached), [false, false, false]);
+  assert.deepEqual(plain(api.hycZones(2500, 2500)).map((x) => x.reached), [true, true, true]);
+  assert.deepEqual(plain(api.hycZones(null, 2500)).map((x) => x.reached), [false, false, false]);
+  assert.deepEqual(plain(api.hycZones(0, 2000)).map((x) => x.ml), [2000, 1200, 600]);
+});
+
+test("streak: days in a row up to yesterday, plus today when reached", () => {
+  const day = (d, max) => ({ start: Date.UTC(2026, 2, d), end: Date.UTC(2026, 2, d + 1), max });
+  const now = new Date(Date.UTC(2026, 2, 20, 15, 0));
+  const rows = [day(14, 2600), day(15, 1000), day(16, 2000), day(17, 2400), day(18, 2100), day(19, 2050)];
+  assert.equal(api.hycStreak(rows, 2000, 1200, now, "UTC"), 4, "16-19 March, today not yet");
+  assert.equal(api.hycStreak(rows, 2000, 2000, now, "UTC"), 5, "today reached");
+  assert.equal(api.hycStreak(rows, 2500, 3000, now, "UTC"), 1, "only today");
+  /* a hole yesterday breaks the streak */
+  assert.equal(api.hycStreak(rows.slice(0, 5), 2000, 1000, now, "UTC"), 0);
+  /* empty rows, no statistics */
+  assert.equal(api.hycStreak([], 2000, 2100, now, "UTC"), 1);
+  assert.equal(api.hycStreak([], 2000, 100, now, "UTC"), 0);
+  assert.equal(api.hycStreak(null, 2000, 2100, now, "UTC"), null);
+  /* ISO starts, a row of today is ignored (today counts from the total) */
+  const iso = [{ start: "2026-03-19T00:00:00+00:00", max: 2200 }, { start: "2026-03-20T00:00:00Z", max: 5000 }, { start: "bad", max: 1 }];
+  assert.equal(api.hycStreak(iso, 2000, 0, now, "UTC"), 1);
+  /* days are read in the time zone of the server */
+  const tz = [{ start: Date.parse("2026-03-18T23:00:00Z"), max: 2100 }]; /* 19 March 00:00 in a UTC+1 time zone */
+  assert.equal(api.hycStreak(tz, 2000, 0, now, "Etc/GMT-1"), 1);
+  assert.equal(api.hycStreak(tz, 2000, 0, now, "UTC"), 0);
+});
+
+test("times: fixed times, entities, time zone, 12/24 h", () => {
+  assert.equal(api.hycParseTime("07:00"), 420);
+  assert.equal(api.hycParseTime("6:45:00"), 405);
+  assert.equal(api.hycParseTime("24:00"), null);
+  assert.equal(api.hycParseTime("x"), null);
+  const h = { states: {
+    "input_datetime.wake": { state: "06:30:00", attributes: { has_date: false, has_time: true } },
+    "input_datetime.full": { state: "2026-03-20 22:15:00", attributes: { has_date: true, has_time: true } },
+    "input_datetime.date": { state: "2026-03-20", attributes: { has_date: true, has_time: false } },
+    "sensor.alarm": { state: "2026-03-21T05:50:00+00:00", attributes: { device_class: "timestamp" } },
+    "sensor.bad": { state: "unknown", attributes: { device_class: "timestamp" } }
+  } };
+  assert.equal(api.hycEntityMinutes(h, "input_datetime.wake"), 390);
+  assert.equal(api.hycEntityMinutes(h, "input_datetime.full"), 1335);
+  assert.equal(api.hycEntityMinutes(h, "input_datetime.date"), null);
+  assert.equal(api.hycEntityMinutes(h, "sensor.alarm", "UTC"), 350);
+  assert.equal(api.hycEntityMinutes(h, "sensor.alarm", "Etc/GMT-2"), 470, "local time of the time zone");
+  assert.equal(api.hycEntityMinutes(h, "sensor.bad"), null);
+  assert.deepEqual(plain(api.hycWakeBed({}, h)), { wake: 420, bed: 1380 });
+  assert.deepEqual(plain(api.hycWakeBed({ wake_time: "06:00:00", bed_time: "22:30", wake_entity: "input_datetime.wake" }, h)),
+    { wake: 390, bed: 1350 }, "a valid entity wins");
+  assert.deepEqual(plain(api.hycWakeBed({ wake_time: "06:00", bed_entity: "sensor.bad" }, h)), { wake: 360, bed: 1380 },
+    "an entity that is not valid falls back to the time");
+  assert.equal(api.hycTimeZone({ locale: { time_zone: "server" }, config: { time_zone: "Etc/GMT-3" } }), "Etc/GMT-3");
+  assert.equal(api.hycTimeZone({ locale: { time_zone: "local" }, config: { time_zone: "Etc/GMT-3" } }), undefined);
+  assert.equal(api.hycMinutesIn(new Date(Date.UTC(2026, 0, 1, 23, 30)), "Etc/GMT-3"), 150);
+  assert.equal(api.hycDateKey(new Date(Date.UTC(2026, 0, 1, 23, 30)), "Etc/GMT-3"), "2026-01-02");
+  const sp = (x) => x.replace(/\s/g, " ");
+  assert.equal(api.hycClock({ locale: { language: "it" } }, 630), "10:30");
+  assert.equal(sp(api.hycClock({ locale: { language: "en" } }, 630)), "10:30 AM");
+  assert.equal(api.hycClock({ locale: { language: "en", time_format: "24" } }, 1260), "21:00");
+  assert.equal(sp(api.hycClock({ locale: { language: "it", time_format: "12" } }, 1260)).toUpperCase().replace(/\./g, ""), "9:00 PM");
+  assert.equal(api.hycClock({ locale: { language: "it" } }, 1440 + 30), "00:30", "after midnight");
+  assert.equal(api.hycDueClock({ locale: { language: "it" } }, 637), "10:30", "rounded to 15 minutes");
+  assert.equal(api.hycDueClock({ locale: { language: "it" } }, 638), "10:45");
+});
+
+test("water color: theme names, CSS colors, nothing unsafe", () => {
+  assert.equal(api.hycColor(undefined), "var(--info-color, #03a9f4)");
+  assert.equal(api.hycColor("teal"), "var(--teal-color)");
+  assert.equal(api.hycColor("#2196f3"), "#2196f3");
+  assert.equal(api.hycColor("rgb(0, 150, 136)"), "rgb(0, 150, 136)");
+  assert.equal(api.hycColor("var(--my-water, #0af)"), "var(--my-water, #0af)");
+  assert.equal(api.hycColor("red;}</style><script>"), "var(--info-color, #03a9f4)");
+  assert.equal(api.hycColor("url(http://x)"), "var(--info-color, #03a9f4)");
+  assert.ok(!/#[0-9a-f]{3,6}/i.test(api.hycFigureSvg("man").replace(/#fff"/, "")), "no fixed colors in the figure");
+});
+
+test("glasses to go and the main button", () => {
+  assert.equal(api.hycGlassesLeft(1250, 2500, 250), 5);
+  assert.equal(api.hycGlassesLeft(1300, 2500, 250), 5);
+  assert.equal(api.hycGlassesLeft(2400, 2500, 250), 1);
+  assert.equal(api.hycGlassesLeft(2600, 2500, 250), 0);
+  const presets = plain(api.hycPresets({}, "en"));
+  assert.equal(api.hycPrimary(presets, {}).ml, 250, "the second button by default");
+  assert.equal(api.hycPrimary(presets, { primary_preset: "4" }).ml, 750);
+  assert.equal(api.hycPrimary(plain(api.hycPresets({ preset2_ml: 0 }, "en")), {}).ml, 150, "hidden: the first shown");
+  assert.equal(api.hycPrimary([], {}), null);
+});
+
+test("both silhouettes are embedded with their points", () => {
+  assert.deepEqual(Object.keys(api.HYC_FIGURES).sort(), ["man", "woman"]);
+  for (const k of ["man", "woman"]) {
+    const f = api.HYC_FIGURES[k];
+    assert.match(f.d, /^M[\d. LZM-]+Z$/, k + " path");
+    for (const pt of ["head", "chest", "leg"]) {
+      assert.equal(f[pt].length, 2, k + " " + pt);
+      assert.ok(f[pt][0] > 8 && f[pt][0] < 252 && f[pt][1] > f.top && f[pt][1] < 256, k + " " + pt + " inside the figure");
+    }
+    assert.ok(f.top > 0 && f.top < 60, k + " top");
+    assert.ok(f.head[1] < f.chest[1] && f.chest[1] < f.leg[1], k + " head above chest above leg");
+    const svg = api.hycFigureSvg(k);
+    assert.ok(svg.includes('fill-rule="evenodd"') && svg.includes('viewBox="8 0 244 262"') && svg.includes(f.d));
+    assert.equal((svg.match(/class="dot"/g) || []).length, 3);
+    /* level: y = 256 - (256 - top) * p, above the head when full */
+    assert.equal(api.hycWaterLevel(k, 0), 256);
+    assert.equal(api.hycWaterLevel(k, 0.5), 256 - (256 - f.top) / 2);
+    assert.ok(api.hycWaterLevel(k, 1) < f.top);
+    assert.equal(api.hycWaterLevel(k, 3), api.hycWaterLevel(k, 1));
+  }
+  assert.equal(api.hycFigureSvg("unknown"), api.hycFigureSvg("man"));
 });
 
 test("the hydration sensor of the app is found without configuration", () => {
@@ -226,11 +414,17 @@ test("setup state counts the five helpers", () => {
 });
 
 test("quick buttons: defaults, localized names, hidden with 0, capped amount", () => {
-  assert.deepEqual(plain(api.hycPresets({}, "it")).map((p) => p.name + ":" + p.ml),
-    ["Bicchiere:250", "Borraccia:500", "Borraccia:750", "Bottiglia:1000"]);
+  assert.deepEqual(plain(api.hycPresets({}, "it")).map((p) => p.name + ":" + p.ml + ":" + p.icon),
+    ["Sorso:150:mdi:water", "Bicchiere:250:mdi:cup-water", "Borraccia:500:mdi:bottle-tonic-outline",
+      "Bottiglia:750:mdi:bottle-soda-classic-outline"]);
+  assert.deepEqual(plain(api.hycPresets({}, "en")).map((p) => p.name), ["Sip", "Glass", "Bottle", "Big bottle"]);
   const p = plain(api.hycPresets({ preset2_ml: 0, preset3_name: "Can", preset3_ml: 330, preset4_ml: 9000 }, "en"));
-  assert.deepEqual(p.map((x) => x.name + ":" + x.ml), ["Glass:250", "Can:330", "Big bottle:5000"]);
-  assert.equal(p[0].icon, "mdi:cup-water");
+  assert.deepEqual(p.map((x) => x.name + ":" + x.ml), ["Sip:150", "Can:330", "Big bottle:5000"]);
+  assert.equal(p[0].icon, "mdi:water");
+  /* presets already in a configuration do not change */
+  const old = { preset1_ml: 250, preset1_icon: "mdi:cup-water", preset2_ml: 500, preset3_ml: 750, preset3_icon: "mdi:bottle-tonic",
+    preset4_ml: 1000 };
+  assert.deepEqual(plain(api.hycPresets(old, "en")).map((x) => x.ml), [250, 500, 750, 1000]);
 });
 
 test("helper names are fixed English strings with distinct object ids", () => {
@@ -430,7 +624,9 @@ test("the editor writes a clean configuration", () => {
   for (const id of [LOGGED, LAST, TOTAL, SCRIPT]) h.states[id] = { state: "0", attributes: {} };
   const out = plain(api.hycCleanConfig({
     type: "custom:hydration-card", title: "Idratazione", icon: "mdi:cup-water", target: 2500, glass_size: 250,
-    show_glasses: true, show_buttons: true, preset1_name: "Bicchiere", preset1_ml: 250, preset2_name: "Bottle",
+    layout: "body", figure: "man", color: "var(--info-color, #03a9f4)", wake_time: "07:00:00", bed_time: "23:00",
+    primary_preset: "2", show_zones: true, show_streak: true, show_schedule_note: true,
+    show_glasses: true, show_buttons: true, preset1_name: "Sorso", preset1_ml: 150, preset2_name: "Glass",
     preset3_name: "Can", preset3_ml: 330, preset4_icon: "mdi:bottle-soda-classic-outline",
     phone_entity: PHONE, add_script: "script.a", undo_script: "script.b", last_add_entity: "input_number.c",
     entity: TOTAL, logged_entity: LOGGED, last_entity: LAST, script: SCRIPT, empty: ""
@@ -438,6 +634,10 @@ test("the editor writes a clean configuration", () => {
   assert.deepEqual(out, { type: "custom:hydration-card", target: 2500, preset3_name: "Can", preset3_ml: 330 });
   const kept = plain(api.hycCleanConfig({ source_entity: "sensor.house_water_meter", entity: "sensor.mine", title: "Water" }, h));
   assert.deepEqual(kept, { source_entity: "sensor.house_water_meter", entity: "sensor.mine", title: "Water", type: "custom:hydration-card" });
+  const opts = plain(api.hycCleanConfig({ layout: "classic", figure: "woman", wake_time: "06:30:00", bed_time: "1:05",
+    primary_preset: "3", show_zones: false }, h));
+  assert.deepEqual(opts, { layout: "classic", figure: "woman", wake_time: "06:30", bed_time: "01:05", primary_preset: 3,
+    show_zones: false, type: "custom:hydration-card" });
 });
 
 test("the glass is drawn at every level", () => {

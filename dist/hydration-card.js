@@ -2,10 +2,12 @@
  * Hydration Card for Home Assistant
  * https://github.com/artech-lab/hydration-card
  *
- * A playful but clear dashboard card for the water you drink each day: a glass
- * that fills up with an animated wave and bubbles, the litres and the
- * percentage of the daily goal, a message for every stage and a row of glasses.
- * Quick buttons (glass, bottles) add water in one tap, with undo.
+ * A playful but clear dashboard card for the water you drink each day: a human
+ * figure that fills up with water (or, with layout: classic, the glass of
+ * version 1), the litres and the percentage of the daily goal, zones, a
+ * drinking schedule from wake-up to bedtime with the pace of the day, and a
+ * streak of days read from the recorder statistics. Quick buttons (sip, glass,
+ * bottles) add water in one tap, with undo.
  *
  * Works out of the box: the first time an administrator adds water, the card
  * creates its helpers in Home Assistant (two number helpers, a template sensor
@@ -31,7 +33,7 @@
  * invisible or special-whitespace characters stay \u escapes with a comment.
  */
 
-const HYC_VERSION = "1.0.0";
+const HYC_VERSION = "2.0.0";
 const HYC_TAG = "hydration-card";
 const HYC_EDITOR_TAG = HYC_TAG + "-editor";
 const HYC_REPO_URL = "https://github.com/artech-lab/hydration-card";
@@ -56,16 +58,66 @@ const HYC_HELPERS = {
 const HYC_HELPER_ORDER = ["logged", "last", "total", "script", "automation"];
 
 const HYC_DEFAULTS = {
+  layout: "body",
+  figure: "man",
+  color: "var(--info-color, #03a9f4)",
   icon: "mdi:cup-water",
   target: 2000,
   glass_size: 250,
+  wake_time: "07:00",
+  bed_time: "23:00",
+  show_zones: true,
+  show_streak: true,
+  show_schedule_note: true,
   show_glasses: true,
   show_buttons: true,
-  preset1_ml: 250, preset1_icon: "mdi:cup-water",
-  preset2_ml: 500, preset2_icon: "mdi:bottle-tonic-outline",
-  preset3_ml: 750, preset3_icon: "mdi:bottle-tonic",
-  preset4_ml: 1000, preset4_icon: "mdi:bottle-soda-classic-outline"
+  primary_preset: 2,
+  preset1_ml: 150, preset1_icon: "mdi:water",
+  preset2_ml: 250, preset2_icon: "mdi:cup-water",
+  preset3_ml: 500, preset3_icon: "mdi:bottle-tonic-outline",
+  preset4_ml: 750, preset4_icon: "mdi:bottle-soda-classic-outline"
 };
+const HYC_LAYOUTS = ["body", "classic"];
+
+/* Silhouettes of the "body" layout, in a viewBox "8 0 244 262" with the feet at
+   y = 256 and the figure centred on x = 130. d is drawn with fill-rule="evenodd";
+   head, chest and leg are the points of the zones, top the y of the top of the
+   figure. Do not edit the paths. */
+const HYC_FIGURES = {
+  man: {
+    d: "M100.7 155.7 L93.8 176.3 L93.8 177.1 L97.1 178.9 L94.7 187.6 L87.9 194.7 L84.3 199.5 L82.2 203.3 L79.3 210.8 L71.8 224.8 L71.2 225.4 L70.0 225.1 L68.9 225.6 L65.0 229.5 L60.8 234.9 L60.8 236.4 L61.7 238.1 L65.9 242.0 L72.4 246.8 L78.1 252.4 L81.6 254.5 L85.5 255.4 L95.0 255.1 L97.1 253.0 L97.1 249.8 L95.6 247.7 L89.7 245.0 L88.5 243.8 L85.5 236.4 L85.2 233.4 L83.7 231.6 L98.3 212.9 L110.8 198.0 L112.6 195.0 L116.2 186.1 L117.1 185.8 L118.8 186.4 L120.3 183.4 L120.0 182.2 L109.0 165.5 L104.0 160.5ZM168.8 49.2 L167.0 49.2 L166.2 50.4 L167.3 57.2 L170.3 62.3 L166.2 74.2 L163.2 80.4 L158.4 77.8 L158.7 75.7 L142.3 65.6 L131.9 59.9 L126.0 58.1 L122.4 57.5 L116.8 57.5 L112.3 58.4 L105.7 61.1 L100.4 65.0 L83.4 82.8 L84.6 85.5 L79.0 92.0 L75.4 97.1 L72.1 107.2 L67.1 128.9 L62.9 136.7 L62.3 138.8 L62.6 143.5 L64.1 146.2 L66.5 148.3 L69.4 149.5 L72.4 149.5 L74.2 148.9 L76.9 146.5 L78.7 143.5 L79.3 141.4 L78.4 131.9 L88.8 104.5 L96.2 97.4 L98.3 98.6 L110.5 87.0 L112.3 86.7 L112.9 87.3 L112.9 88.5 L101.3 100.1 L101.3 115.3 L97.7 134.9 L98.0 136.1 L100.1 137.0 L99.8 143.2 L100.4 147.1 L103.4 154.2 L105.5 157.2 L112.9 165.2 L126.0 185.8 L126.6 186.1 L130.4 184.6 L137.3 193.8 L138.5 198.0 L139.7 206.9 L141.2 212.3 L144.7 220.0 L148.6 226.8 L153.7 238.7 L153.7 239.6 L152.8 240.5 L152.8 245.0 L154.3 250.9 L154.3 253.0 L155.7 255.1 L158.1 255.7 L164.4 254.5 L171.2 252.1 L177.5 250.9 L182.2 249.5 L187.0 247.1 L190.0 245.0 L191.7 243.2 L192.3 241.7 L192.3 240.5 L191.1 238.1 L188.8 236.7 L178.7 237.3 L173.3 235.8 L168.5 233.4 L166.5 233.4 L160.5 211.1 L156.6 195.0 L155.4 188.2 L153.7 183.4 L149.8 175.7 L149.8 175.1 L151.9 173.6 L137.9 143.8 L138.2 140.2 L140.3 139.7 L140.6 138.5 L141.2 118.5 L142.9 96.2 L142.9 84.9 L142.3 79.5 L143.8 79.0 L145.0 80.4 L145.9 86.4 L145.9 92.6 L150.7 95.0 L151.3 95.0 L151.9 93.5 L152.8 92.9 L163.2 97.4 L165.6 98.0 L169.4 98.0 L172.1 96.8 L173.6 95.3 L175.1 92.9 L176.6 88.8 L181.6 64.7 L183.7 62.0 L184.3 60.5 L177.2 58.4 L172.7 56.0 L172.1 55.4 L170.3 50.4ZM151.9 35.8 L151.0 37.3 L149.8 41.5 L150.1 43.5 L153.7 44.4 L156.0 36.7 L153.4 35.8ZM173.3 36.7 L173.3 38.2 L174.2 39.4 L178.9 41.5 L184.0 42.6 L186.7 42.4 L187.9 40.9 L187.9 39.4 L187.0 38.2 L181.6 35.8 L178.1 34.9 L174.8 34.9 L173.9 35.5ZM158.4 37.0 L156.3 43.2 L156.0 46.2 L156.9 48.3 L159.0 50.4 L160.8 51.3 L163.8 51.9 L164.1 48.9 L165.9 47.1 L168.5 46.5 L170.3 47.1 L171.8 48.3 L173.6 51.3 L174.5 54.3 L177.2 55.7 L191.4 60.2 L193.5 60.2 L195.6 58.7 L198.9 48.3 L198.6 45.3 L197.4 44.1 L190.3 41.8 L188.8 43.8 L186.4 45.0 L183.1 45.0 L178.4 43.8 L173.3 41.8 L171.5 40.0 L170.6 36.4 L165.0 34.6 L161.7 34.9ZM125.7 12.0 L119.1 13.5 L115.9 15.3 L112.6 18.0 L110.2 20.9 L108.1 25.1 L107.2 28.1 L106.9 33.1 L107.8 37.9 L109.9 42.4 L114.4 47.4 L116.5 48.9 L120.9 51.0 L127.8 51.9 L131.6 51.3 L137.3 48.9 L142.3 44.4 L145.3 39.4 L146.5 35.2 L146.8 31.3 L145.9 26.0 L144.4 22.4 L142.6 19.7 L139.1 16.2 L132.8 12.9Z",
+    head: [126.9,  31.3], chest: [128.6,  90.0], leg: [129.0,  163.2], top: 12.0
+  },
+  woman: {
+    d: "M155.0 245.3 L155.9 250.9 L157.1 254.5 L158.6 255.7 L161.8 255.7 L181.5 249.2 L186.5 246.2 L188.9 243.8 L189.2 242.6 L188.3 240.2 L185.6 238.7 L181.2 239.3 L175.8 239.3 L168.7 237.3 L167.2 237.3 L166.0 238.1 L164.5 241.1 L162.7 242.6 L161.2 243.2 L158.9 243.2 L156.2 242.3 L155.3 242.9ZM70.8 236.7 L70.8 239.3 L72.3 241.4 L77.9 246.2 L84.2 252.7 L86.3 254.2 L89.2 255.4 L96.7 255.7 L99.4 255.1 L100.5 253.9 L100.2 250.3 L98.5 248.6 L94.9 247.1 L93.4 245.6 L90.7 237.0 L89.8 236.1 L84.8 236.1 L83.0 235.2 L81.2 233.4 L80.6 230.7 L79.7 229.5 L78.2 229.5 L76.7 230.4ZM110.4 170.6 L109.8 171.5 L105.9 189.0 L104.4 193.8 L97.3 200.7 L93.7 205.1 L87.2 217.0 L81.8 225.6 L82.4 226.5 L91.6 233.7 L119.3 204.5 L122.0 200.7 L127.6 189.3ZM92.5 106.6 L87.2 113.5 L84.5 117.9 L81.5 127.5 L76.7 146.5 L73.2 151.9 L71.7 155.4 L71.1 158.1 L71.1 161.1 L71.7 163.5 L73.2 166.1 L76.1 168.5 L77.6 168.5 L78.8 167.6 L80.9 160.2 L83.0 156.9 L83.6 157.8 L83.3 162.0 L84.5 163.5 L85.4 163.5 L86.0 162.9 L87.4 156.9 L87.4 152.7 L86.6 148.6 L96.7 122.7 L102.6 116.1 L102.0 115.0ZM119.9 79.5 L113.3 81.6 L107.7 84.9 L99.4 93.5 L92.2 101.9 L92.2 102.5 L106.5 115.0 L116.0 104.5 L117.5 105.1 L117.2 106.9 L111.3 114.1 L111.8 118.8 L111.6 128.0 L105.0 147.4 L105.3 148.0 L106.8 148.3 L107.4 148.9 L106.8 152.2 L107.4 159.0 L109.8 164.6 L111.8 167.6 L139.8 198.3 L141.0 201.2 L141.9 209.0 L144.0 216.7 L154.4 238.7 L165.7 234.6 L166.0 233.1 L161.5 213.4 L157.7 192.6 L152.6 180.4 L142.2 159.0 L143.7 151.0 L146.7 149.8 L146.7 122.4 L147.9 116.1 L150.2 110.2 L150.8 106.6 L150.2 101.9 L147.3 94.7 L147.0 92.9 L148.2 92.0 L149.3 93.2 L152.9 101.3 L161.2 102.2 L161.8 100.1 L163.6 83.4 L138.3 78.4 L127.6 78.4ZM162.7 54.6 L161.8 55.7 L164.2 62.3 L169.3 67.3 L172.3 84.0 L172.0 86.1 L167.2 85.2 L166.3 85.5 L164.8 98.9 L169.3 99.5 L179.7 99.5 L181.8 98.9 L183.9 97.7 L185.6 95.6 L186.2 93.8 L186.2 89.7 L183.3 78.7 L178.5 64.7 L178.5 58.4 L178.2 57.8 L171.7 59.9 L168.1 59.3 L164.8 54.8ZM184.5 38.8 L183.3 37.9 L181.2 37.6 L153.8 46.2 L152.0 48.0 L151.1 49.8 L151.1 51.0 L150.2 51.9 L147.6 52.5 L147.0 53.4 L148.7 59.3 L150.5 59.6 L152.9 58.7 L156.5 61.1 L159.5 61.1 L160.9 60.5 L159.5 55.4 L160.1 54.0 L162.4 52.2 L164.8 52.2 L166.3 53.1 L169.3 57.2 L171.4 57.2 L186.2 52.5 L187.7 50.7 L187.7 48.6ZM140.4 43.2 L136.0 39.1 L133.9 37.9 L129.4 36.4 L122.6 36.4 L118.7 37.6 L116.0 39.1 L113.0 41.5 L110.7 44.4 L108.9 48.0 L107.7 53.1 L103.5 52.8 L100.5 53.4 L98.5 54.3 L95.8 56.3 L92.8 61.1 L91.6 65.3 L90.7 70.9 L89.2 75.4 L85.7 79.8 L80.6 82.5 L86.0 85.2 L91.9 85.5 L95.2 84.6 L99.4 82.2 L101.4 80.1 L103.5 76.6 L104.7 72.4 L105.3 62.6 L106.2 60.8 L108.0 59.0 L108.6 59.3 L109.5 62.6 L111.8 66.5 L115.4 70.0 L119.6 72.4 L124.0 73.6 L129.4 73.6 L133.9 72.4 L136.2 71.2 L139.8 68.5 L141.6 66.5 L143.7 62.9 L144.6 59.9 L144.6 52.5 L143.4 48.6Z",
+    head: [139.3,  53.7], chest: [124.0,  106.3], leg: [132.5,  172.4], top: 36.1
+  }
+};
+const HYC_VIEWBOX = { x: 8, y: 0, w: 244, h: 262, feet: 256 };
+
+/* Zones of the body layout, from the top of the card: the fraction of the goal
+   that reaches them and their point on the figure. */
+const HYC_ZONES = [
+  { key: "mind", at: 1, point: "head" },
+  { key: "energy", at: 0.6, point: "chest" },
+  { key: "muscles", at: 0.3, point: "leg" }
+];
+
+/* Drinking schedule: the evening stop before bed, the first glass after waking
+   up, the shortest day that is split in this way (minutes). */
+const HYC_STOP_BEFORE_BED = 120;
+const HYC_FIRST_GLASS = 30;
+const HYC_MIN_DAY = 240;
+/* Pace: ahead from +150 mL, on track down to -100 mL. */
+const HYC_AHEAD = 150;
+const HYC_BEHIND = -100;
+/* Streak: days of statistics read from the recorder, and how often. */
+const HYC_STREAK_DAYS = 60;
+const HYC_STREAK_EVERY = 3600000;
+/* Color names of the Home Assistant theme, read as var(--<name>-color). */
+const HYC_THEME_COLORS = ["primary", "accent", "red", "pink", "purple", "deep-purple", "indigo", "blue", "light-blue",
+  "cyan", "teal", "green", "light-green", "lime", "yellow", "amber", "orange", "deep-orange", "brown", "grey",
+  "light-grey", "dark-grey", "blue-grey", "info", "success", "warning", "error"];
 
 /* Options of the earlier inline card, renamed by the editor. */
 const HYC_LEGACY = { phone_entity: "source_entity" };
@@ -106,14 +158,54 @@ const HYC_I18N = {
     setup_fail: "Could not create the helpers: {error}",
     no_script: "Script not found: {script}",
     log_fail: "Could not add the water: {error}",
-    p1: "Glass",
-    p2: "Bottle",
+    p1: "Sip",
+    p2: "Glass",
     p3: "Bottle",
     p4: "Big bottle",
+    streak: "{n}-day streak",
+    of_goal: "of {target} · {percent}",
+    figure_add: "{total} of {target}. Tap to add {amount}",
+    figure_info: "{total} of {target}",
+    zone_mind: "Clear mind",
+    zone_energy: "More energy",
+    zone_muscles: "Active muscles",
+    zone_reached: "reached",
+    zone_due: "{amount} by {time}",
+    bmsg_start: "A glass to start the day",
+    bmsg_ahead: "Ahead of the plan, well done!",
+    bmsg_on_low: "Right on schedule, keep going",
+    bmsg_on_high: "Past halfway, it shows!",
+    bmsg_behind: "One glass now and you are back on track",
+    bmsg_done: "Full to the top of the head!",
+    glasses_left: "{n} glasses to go",
+    glasses_left_one: "1 glass to go",
+    pace_ahead: "{amount} ahead of today's pace",
+    pace_on: "on track with today's pace",
+    pace_behind: "{amount} behind today's pace",
+    goal_reached: "goal reached",
+    schedule_note: "Schedule: a glass when you wake up, then spread out until 2 h before bed.",
+    undo_last_add: "Undo last addition (+{amount})",
+    undo_nothing: "Nothing to undo",
+    ed_layout: "Layout",
+    ed_layout_body: "Body that fills up with water",
+    ed_layout_classic: "Classic glass",
+    ed_figure: "Figure",
+    ed_figure_man: "Man",
+    ed_figure_woman: "Woman",
+    ed_color: "Water color (theme color name, #hex or CSS)",
+    ed_primary_preset: "Main button (also added by tapping the figure)",
+    ed_show_zones: "Zones on the figure",
+    ed_show_streak: "Streak of days",
+    ed_show_schedule_note: "Note on the schedule",
+    ed_schedule: "Schedule",
+    ed_wake_time: "Wake-up time",
+    ed_bed_time: "Bedtime",
+    ed_wake_entity: "Wake-up time from an entity (wins over the time)",
+    ed_bed_entity: "Bedtime from an entity (wins over the time)",
     ed_title: "Title",
     ed_icon: "Icon",
     ed_target: "Daily goal",
-    ed_glass_size: "Glass size (row of glasses)",
+    ed_glass_size: "Glass size",
     ed_show_glasses: "Row of glasses",
     ed_show_buttons: "Quick buttons",
     ed_preset: "Button {n}",
@@ -166,14 +258,54 @@ const HYC_I18N = {
     setup_fail: "Impossibile creare gli helper: {error}",
     no_script: "Script non trovato: {script}",
     log_fail: "Impossibile aggiungere l'acqua: {error}",
-    p1: "Bicchiere",
-    p2: "Borraccia",
+    p1: "Sorso",
+    p2: "Bicchiere",
     p3: "Borraccia",
     p4: "Bottiglia",
+    streak: "{n} giorni di fila",
+    of_goal: "di {target} · {percent}",
+    figure_add: "{total} di {target}. Tocca per aggiungere {amount}",
+    figure_info: "{total} di {target}",
+    zone_mind: "Mente lucida",
+    zone_energy: "Più energia",
+    zone_muscles: "Muscoli attivi",
+    zone_reached: "raggiunto",
+    zone_due: "{amount} entro le {time}",
+    bmsg_start: "Un bicchiere per cominciare la giornata",
+    bmsg_ahead: "In anticipo sul programma, ottimo!",
+    bmsg_on_low: "In linea con il programma, avanti così",
+    bmsg_on_high: "Oltre metà, si vede!",
+    bmsg_behind: "Un bicchiere adesso e torni in pari",
+    bmsg_done: "Pieno fino alla testa!",
+    glasses_left: "Ancora {n} bicchieri",
+    glasses_left_one: "Ancora 1 bicchiere",
+    pace_ahead: "{amount} avanti sul ritmo di oggi",
+    pace_on: "in linea con il ritmo di oggi",
+    pace_behind: "indietro di {amount} sul ritmo di oggi",
+    goal_reached: "obiettivo raggiunto",
+    schedule_note: "Orari: un bicchiere al risveglio, poi distribuito fino a 2 h prima di dormire.",
+    undo_last_add: "Annulla ultima aggiunta (+{amount})",
+    undo_nothing: "Niente da annullare",
+    ed_layout: "Aspetto",
+    ed_layout_body: "Corpo che si riempie d'acqua",
+    ed_layout_classic: "Bicchiere classico",
+    ed_figure: "Figura",
+    ed_figure_man: "Uomo",
+    ed_figure_woman: "Donna",
+    ed_color: "Colore dell'acqua (nome di un colore del tema, #hex o CSS)",
+    ed_primary_preset: "Pulsante principale (aggiunto anche toccando la figura)",
+    ed_show_zones: "Zone sulla figura",
+    ed_show_streak: "Serie di giorni",
+    ed_show_schedule_note: "Nota sugli orari",
+    ed_schedule: "Orari",
+    ed_wake_time: "Ora della sveglia",
+    ed_bed_time: "Ora di andare a dormire",
+    ed_wake_entity: "Ora della sveglia da un'entità (vince sull'orario)",
+    ed_bed_entity: "Ora di dormire da un'entità (vince sull'orario)",
     ed_title: "Titolo",
     ed_icon: "Icona",
     ed_target: "Obiettivo giornaliero",
-    ed_glass_size: "Capienza del bicchiere (fila di bicchieri)",
+    ed_glass_size: "Capienza del bicchiere",
     ed_show_glasses: "Fila di bicchieri",
     ed_show_buttons: "Pulsanti rapidi",
     ed_preset: "Pulsante {n}",
@@ -291,14 +423,209 @@ function hycStateMl(hass, id) {
   return n * (f === null ? 1 : f);
 }
 
-/* Message key for a fraction of the goal. */
-function hycMessageKey(p) {
+/* Message key of the classic layout, for a fraction of the goal. */
+function hycStageKey(p) {
   if (p <= 0) return "msg_start";
   if (p < 0.25) return "msg_quarter";
   if (p < 0.5) return "msg_half";
   if (p < 0.75) return "msg_three";
   if (p < 1) return "msg_almost";
   return "msg_done";
+}
+
+/* Message key of the body layout, from the fraction of the goal and the state
+   of the pace ("ahead", "on", "behind"; null when unknown). */
+function hycMessageKey(p, pace) {
+  if (p >= 1) return "bmsg_done";
+  if (pace === "behind") return "bmsg_behind";
+  if (p <= 0) return "bmsg_start";
+  if (pace === "ahead") return "bmsg_ahead";
+  return p < 0.5 ? "bmsg_on_low" : "bmsg_on_high";
+}
+
+/* "07:00", "7:00:00" -> minutes after midnight; null when not a time. */
+function hycParseTime(v) {
+  const m = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/.exec(String(v == null ? "" : v));
+  if (!m) return null;
+  const h = Number(m[1]), min = Number(m[2]);
+  return h < 24 && min < 60 ? h * 60 + min : null;
+}
+
+/* Time zone of the profile: the one of the server when the profile asks for
+   it, otherwise undefined (the browser). */
+function hycTimeZone(hass) {
+  const l = hass && hass.locale;
+  return l && l.time_zone === "server" && hass.config && hass.config.time_zone ? hass.config.time_zone : undefined;
+}
+
+/* Parts of a date in a time zone (undefined: the browser). */
+function hycDateParts(date, tz) {
+  if (tz) {
+    try {
+      const parts = {};
+      for (const x of new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit",
+        day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(date)) parts[x.type] = x.value;
+      return { y: Number(parts.year), mo: Number(parts.month), d: Number(parts.day), h: Number(parts.hour) % 24, mi: Number(parts.minute) };
+    } catch (e) {
+      /* unknown time zone: the browser */
+    }
+  }
+  return { y: date.getFullYear(), mo: date.getMonth() + 1, d: date.getDate(), h: date.getHours(), mi: date.getMinutes() };
+}
+
+/* Minutes after midnight of a date. */
+function hycMinutesIn(date, tz) {
+  const p = hycDateParts(date, tz);
+  return p.h * 60 + p.mi;
+}
+
+/* "2026-03-29" of a date. */
+function hycDateKey(date, tz) {
+  const p = hycDateParts(date, tz);
+  return p.y + "-" + String(p.mo).padStart(2, "0") + "-" + String(p.d).padStart(2, "0");
+}
+
+/* Time of day of an entity, in minutes: an input_datetime with a time (its
+   time part) or a timestamp sensor (its local time); null when not valid. */
+function hycEntityMinutes(hass, id, tz) {
+  const st = id && hass && hass.states && hass.states[id];
+  if (!st) return null;
+  const a = st.attributes || {};
+  const s = String(st.state);
+  if (String(id).indexOf("input_datetime.") === 0) {
+    if (a.has_time === false) return null;
+    const m = /(\d{1,2}:\d{2}(?::\d{2})?)$/.exec(s);
+    return m ? hycParseTime(m[1]) : null;
+  }
+  if (a.device_class === "timestamp") {
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? null : hycMinutesIn(d, tz);
+  }
+  return hycParseTime(s);
+}
+
+/* Wake-up and bed time in minutes: a valid entity wins over the fixed time. */
+function hycWakeBed(config, hass, tz) {
+  const c = Object.assign({}, HYC_DEFAULTS, config || {});
+  const pick = (ent, time, def) => {
+    const e = ent ? hycEntityMinutes(hass, ent, tz) : null;
+    if (e !== null) return e;
+    const t = hycParseTime(time);
+    return t !== null ? t : hycParseTime(def);
+  };
+  return { wake: pick(c.wake_entity, c.wake_time, HYC_DEFAULTS.wake_time), bed: pick(c.bed_entity, c.bed_time, HYC_DEFAULTS.bed_time) };
+}
+
+/* Drinking plan of a day. A glass within 30 minutes of waking up, then the rest
+   of the goal spread evenly until 2 h before bed; with less than 4 h between
+   waking up and bed, all of it evenly between the two. A bed time before the
+   wake-up time means after midnight. expected(minute) gives the mL expected by
+   a minute of the day (0 before waking up, the goal after the stop);
+   dueTime(mL) the minute by which an amount is due (it can pass 1440). */
+function hycSchedule(target, glass, wakeMin, bedMin) {
+  const wake = wakeMin;
+  let bed = bedMin;
+  if (bed <= wake) bed += 1440;
+  const short = bed - wake < HYC_MIN_DAY;
+  const stop = short ? bed : bed - HYC_STOP_BEFORE_BED;
+  const first = short ? 0 : Math.min(Math.max(0, glass), target);
+  const w30 = short ? wake : wake + HYC_FIRST_GLASS;
+  const expected = (minute) => {
+    const m = minute;
+    if (m < wake) return 0;
+    if (m >= stop) return target;
+    if (m < w30) return first * (m - wake) / HYC_FIRST_GLASS;
+    return first + (target - first) * (m - w30) / (stop - w30);
+  };
+  const dueTime = (ml) => {
+    if (ml <= 0) return wake;
+    if (ml >= target) return stop;
+    if (ml <= first) return wake + HYC_FIRST_GLASS * ml / first;
+    return w30 + (ml - first) / (target - first) * (stop - w30);
+  };
+  return { wake, bed, stop, expected, dueTime };
+}
+
+/* State of the pace: the difference between the total and the amount expected
+   by now. */
+function hycPace(total, expected) {
+  const diff = total - expected;
+  if (diff >= HYC_AHEAD) return { state: "ahead", diff };
+  if (diff >= HYC_BEHIND) return { state: "on", diff };
+  return { state: "behind", diff };
+}
+
+/* Zones of the figure for a total: amount in mL and whether it is reached. */
+function hycZones(total, target) {
+  return HYC_ZONES.map((z) => {
+    const ml = Math.round(target * z.at);
+    return { key: z.key, point: z.point, at: z.at, ml, reached: total !== null && total >= ml };
+  });
+}
+
+/* Days in a row with the goal reached, from the daily maximum of the total
+   (recorder statistics: { start, max }): consecutive days up to yesterday, plus
+   today when the goal is already reached. null when rows is not a list. */
+function hycStreak(rows, target, todayTotal, now, tz) {
+  if (!Array.isArray(rows)) return null;
+  const best = {};
+  for (const r of rows) {
+    if (!r || r.max === null || r.max === undefined) continue;
+    const t = typeof r.start === "number" ? r.start : Date.parse(r.start);
+    const v = Number(r.max);
+    if (!isFinite(t) || !isFinite(v)) continue;
+    const k = hycDateKey(new Date(t), tz);
+    if (!(k in best) || v > best[k]) best[k] = v;
+  }
+  const p = hycDateParts(now, tz);
+  let n = 0;
+  for (let i = 1; i <= rows.length + 1; i++) {
+    const k = new Date(Date.UTC(p.y, p.mo - 1, p.d - i)).toISOString().slice(0, 10);
+    if (best[k] >= target) n += 1;
+    else break;
+  }
+  if (todayTotal !== null && todayTotal !== undefined && todayTotal >= target) n += 1;
+  return n;
+}
+
+/* A time of day in the 12/24 h format of the profile: 630 -> "10:30". */
+function hycClock(hass, minutes) {
+  const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  const fmt = hass && hass.locale && hass.locale.time_format;
+  const opts = { hour: "numeric", minute: "2-digit", timeZone: "UTC" };
+  if (fmt === "12") opts.hour12 = true;
+  else if (fmt === "24") opts.hourCycle = "h23";
+  const lang = String((hass && ((hass.locale && hass.locale.language) || hass.language)) || "en").replace("_", "-");
+  try {
+    const loc = fmt === "system" ? undefined : lang;
+    let f = new Intl.DateTimeFormat(loc, opts);
+    /* 24 h formats with two digits for the hour, as Home Assistant: "07:30" */
+    if (/^h2[34]$/.test(f.resolvedOptions().hourCycle || "")) f = new Intl.DateTimeFormat(loc, Object.assign(opts, { hour: "2-digit" }));
+    return f.format(new Date(Date.UTC(2020, 0, 1, Math.floor(m / 60), m % 60)));
+  } catch (e) {
+    return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  }
+}
+
+/* A due time rounded to the nearest quarter of an hour. */
+function hycDueClock(hass, minutes) {
+  return hycClock(hass, Math.round(minutes / 15) * 15);
+}
+
+/* Water color: a color name of the theme becomes its CSS variable; other
+   values are used as CSS colors when they contain only safe characters. */
+function hycColor(v) {
+  const s = String(v == null ? "" : v).trim();
+  if (!s) return HYC_DEFAULTS.color;
+  if (HYC_THEME_COLORS.indexOf(s) >= 0) return "var(--" + s + "-color)";
+  if (s.length <= 120 && /^[#\w\s(),.%+\-\/]+$/.test(s) && !/url\s*\(|expression/i.test(s)) return s;
+  return HYC_DEFAULTS.color;
+}
+
+/* Glasses still to drink to reach the goal. */
+function hycGlassesLeft(total, target, glass) {
+  const g = glass > 0 ? glass : HYC_DEFAULTS.glass_size;
+  return Math.max(0, Math.ceil((target - total) / g));
 }
 
 function hycHaptic(kind) {
@@ -716,6 +1043,12 @@ function hycPresets(config, lang) {
   return out;
 }
 
+/* The main quick button: the one of primary_preset, else the first shown. */
+function hycPrimary(presets, config) {
+  const want = Number((config && config.primary_preset) || HYC_DEFAULTS.primary_preset);
+  return presets.find((p) => p.i === want) || presets[0] || null;
+}
+
 /* ------------------------------------------------------------------ */
 /* Card                                                                */
 /* ------------------------------------------------------------------ */
@@ -770,7 +1103,75 @@ const HYC_CSS =
   ".ub:focus-visible{outline:2px solid var(--cyan-color,#00bcd4);outline-offset:2px}" +
   ".note{font-size:12px;line-height:1.4;color:var(--secondary-text-color);margin-top:8px}" +
   ".note.err{color:var(--error-color,#db4437)}" +
-  "[hidden]{display:none!important}";
+  "[hidden]{display:none!important}" +
+  /* body layout: every shade comes from --hyc-water (the color option) */
+  "ha-card.body{display:block;padding:16px 16px 14px;container-type:inline-size;--hyc-water:var(--info-color,#03a9f4)}" +
+  ".bh{display:flex;align-items:center;gap:10px;min-height:32px}" +
+  ".bt{flex:1;min-width:0;font-size:16px;font-weight:500;color:var(--primary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+  ".streak{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--primary-text-color);background:color-mix(in srgb, var(--orange-color,#ff9800) 24%, transparent);border-radius:16px;padding:5px 12px 5px 9px;white-space:nowrap}" +
+  ".streak ha-icon{--mdc-icon-size:17px;color:var(--orange-color,#ff9800)}" +
+  ".stage{position:relative;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:auto 1fr;grid-template-areas:'fig tot' 'fig zones';height:270px;margin-top:4px}" +
+  ".stage::before{content:'';position:absolute;left:4%;top:8%;width:52%;height:84%;border-radius:50%;background:radial-gradient(closest-side, color-mix(in srgb, var(--hyc-water) 12%, transparent), transparent);pointer-events:none}" +
+  ".fig{grid-area:fig;position:relative;appearance:none;border:0;padding:0;margin:0;background:none;cursor:pointer;border-radius:16px;min-width:0;height:100%;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none}" +
+  ".fig svg{display:block;width:100%;height:100%;overflow:visible}" +
+  ".fig:focus-visible,.tot:focus-visible{outline:2px solid var(--hyc-water);outline-offset:2px}" +
+  ".fig:active svg{transform:scale(.985)}" +
+  ".shell{fill:color-mix(in srgb, var(--primary-text-color) 9%, transparent)}" +
+  ".glow{filter:drop-shadow(0 0 10px color-mix(in srgb, var(--hyc-water) 35%, transparent))}" +
+  ".water{transition:transform .6s ease}" +
+  ".wv{fill:color-mix(in srgb, var(--hyc-water) 70%, white);opacity:.55}" +
+  ".wv1{animation:hycWave 4s linear infinite}" +
+  ".wv2{animation:hycWave 7s linear infinite reverse}" +
+  "@keyframes hycWave{to{transform:translateX(-122px)}}" +
+  ".bub{fill:none;stroke:color-mix(in srgb, white 75%, var(--hyc-water));stroke-width:1.4;opacity:0;animation:hycRise 3.4s ease-in infinite}" +
+  ".bub:nth-of-type(2){animation-duration:2.8s;animation-delay:1.1s}" +
+  ".bub:nth-of-type(3){animation-duration:4.1s;animation-delay:2.2s}" +
+  "@keyframes hycRise{0%{transform:translateY(0);opacity:0}15%{opacity:.8}100%{transform:translateY(var(--rise,-60px));opacity:0}}" +
+  ".dot{fill:color-mix(in srgb, var(--primary-text-color) 55%, transparent);transition:fill .3s ease}" +
+  ".dot.on{fill:var(--hyc-water)}" +
+  ".links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}" +
+  ".links path{fill:none;stroke-width:1.5;stroke:color-mix(in srgb, var(--secondary-text-color) 90%, transparent);stroke-dasharray:3 4;opacity:.6}" +
+  ".links path.on{stroke:var(--hyc-water);stroke-dasharray:none;opacity:1}" +
+  ".totw{grid-area:tot;position:relative;justify-self:end;max-width:100%;text-align:right}" +
+  ".tot{appearance:none;border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-align:right;padding:0;border-radius:10px;max-width:100%}" +
+  ".bv{display:block;font-size:40px;font-weight:700;line-height:1.05;color:var(--primary-text-color);letter-spacing:-.5px;white-space:nowrap;transition:transform .18s ease}" +
+  ".tot.bump .bv{transform:scale(1.05)}" +
+  ".bof{display:block;font-size:14px;color:var(--secondary-text-color);margin-top:2px;white-space:nowrap}" +
+  ".body .toast{right:0;top:auto;bottom:-22px}" +
+  ".nozones .dot{display:none}" +
+  ".zones{grid-area:zones;display:flex;flex-direction:column;justify-content:space-around;padding:6px 0 10px}" +
+  /* a zone not reached is grey, without opacity on the text (contrast) */
+  ".zone{cursor:pointer;min-width:0;-webkit-tap-highlight-color:transparent}" +
+  ".zt{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;color:var(--secondary-text-color);line-height:1.25}" +
+  ".zone.on .zt{color:var(--primary-text-color)}" +
+  ".zt ha-icon{--mdc-icon-size:18px;color:var(--hyc-water);margin-left:-2px}" +
+  ".zs{font-size:13px;color:var(--secondary-text-color);line-height:1.3;margin-top:1px}" +
+  ".bmsg{font-size:18px;font-weight:500;color:var(--primary-text-color);line-height:1.3;margin-top:10px}" +
+  ".bsub{font-size:14px;color:var(--secondary-text-color);line-height:1.4;margin-top:2px}" +
+  ".bnote{font-size:11px;color:var(--secondary-text-color);line-height:1.4;margin-top:8px}" +
+  ".bgrid{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr)) 50px;gap:8px;margin-top:14px}" +
+  ".bp,.bundo{appearance:none;border:0;cursor:pointer;font:inherit;height:64px;border-radius:12px;min-width:0;padding:4px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:var(--primary-text-color);background:color-mix(in srgb, var(--hyc-water) 18%, transparent);transition:transform .12s ease,background .15s ease,box-shadow .15s ease;-webkit-tap-highlight-color:transparent}" +
+  ".bp ha-icon{--mdc-icon-size:20px}" +
+  ".bp:hover{background:color-mix(in srgb, var(--hyc-water) 26%, transparent)}" +
+  ".bp.main{background:var(--hyc-water);color:#04141c;box-shadow:0 4px 14px color-mix(in srgb, var(--hyc-water) 45%, transparent)}" +
+  ".bp.main:hover{background:color-mix(in srgb, var(--hyc-water) 88%, white)}" +
+  ".bp:active,.bp.busy,.bundo:active{transform:scale(.95)}" +
+  ".bp:focus-visible,.bundo:focus-visible{outline:2px solid var(--primary-text-color);outline-offset:2px}" +
+  ".bpml{font-size:15px;font-weight:700;line-height:1.15}" +
+  ".bpn{font-size:12px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}" +
+  ".bundo{background:color-mix(in srgb, var(--primary-text-color) 8%, transparent);color:var(--secondary-text-color)}" +
+  ".bundo ha-icon{--mdc-icon-size:22px}" +
+  ".bundo:hover:not([disabled]){color:var(--primary-text-color)}" +
+  ".bundo[disabled]{opacity:.45;cursor:default;transform:none}" +
+  "@container (max-width: 339px){" +
+  ".stage{height:auto;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;grid-template-areas:'fig tot' 'zones zones'}" +
+  ".fig{height:220px}.bv{font-size:32px}" +
+  ".zones{flex-direction:row;justify-content:space-between;gap:8px;padding:8px 0 0}" +
+  ".zone{flex:1 1 0}.zt{font-size:12px}.zs{font-size:11px}.links{display:none}" +
+  ".bgrid{grid-template-columns:repeat(var(--n,4),minmax(0,1fr)) 40px;gap:6px}.bpn{display:none}}" +
+  "@media (prefers-reduced-motion: reduce){" +
+  ".wv,.bub{animation:none!important}.bub{display:none}" +
+  ".water,.toast,.bv,.val,.dot,.bp,.bundo,.pb,.ub{transition:none!important}}";
 
 /* The glass: a rounded trapezoid; water with an animated wave and bubbles. */
 function hycGlassSvg(p) {
@@ -799,6 +1200,42 @@ function hycGlassSvg(p) {
     '<path d="' + outline + '" fill="none" stroke="color-mix(in srgb, var(--primary-text-color) 35%, transparent)" stroke-width="3" stroke-linejoin="round"/>';
 }
 
+/* The figure of the body layout: the shell (the silhouette in the text color),
+   the water masked by the silhouette, with a vertical gradient, two waves and
+   bubbles, and the points of the zones. The level is set by the card on the
+   group #water (translateY), so that it moves with a CSS transition. */
+function hycFigureSvg(figure) {
+  const f = HYC_FIGURES[figure] || HYC_FIGURES.man;
+  const V = HYC_VIEWBOX;
+  const w = "var(--hyc-water)";
+  let wave = "M" + V.x + " 0";
+  for (let x = V.x; x < V.x + V.w + 122; x += 30.5) wave += " q15.25 " + (((x - V.x) / 30.5) % 2 ? 5 : -5) + " 30.5 0";
+  wave += " V30 H" + V.x + " Z";
+  let dots = "";
+  for (const z of HYC_ZONES) dots += '<circle class="dot" data-z="' + z.key + '" cx="' + f[z.point][0] + '" cy="' + f[z.point][1] + '" r="3.5"/>';
+  return '<svg viewBox="' + V.x + " " + V.y + " " + V.w + " " + V.h + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' +
+    '<defs><mask id="hycFig" maskUnits="userSpaceOnUse" x="' + V.x + '" y="' + V.y + '" width="' + V.w + '" height="' + V.h + '">' +
+    '<path d="' + f.d + '" fill="#fff" fill-rule="evenodd"/></mask>' +
+    '<linearGradient id="hycDeep" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" style="stop-color:color-mix(in srgb, ' + w + ' 60%, white)"/>' +
+    '<stop offset="0.35" style="stop-color:' + w + '"/>' +
+    '<stop offset="1" style="stop-color:color-mix(in srgb, ' + w + ' 72%, black)"/></linearGradient></defs>' +
+    '<rect class="shell" x="' + V.x + '" y="' + V.y + '" width="' + V.w + '" height="' + V.h + '" mask="url(#hycFig)"/>' +
+    '<g class="glow"><g mask="url(#hycFig)"><g class="water" id="water" style="transform:translateY(' + V.feet + 'px)">' +
+    '<rect x="' + V.x + '" y="3" width="' + V.w + '" height="' + (V.h + 10) + '" fill="url(#hycDeep)"/>' +
+    '<path class="wv wv1" d="' + wave + '"/><g transform="translate(-15 1)"><path class="wv wv2" d="' + wave + '"/></g>' +
+    '<g id="bubbles"><circle class="bub" cx="112" r="2.6"/><circle class="bub" cx="138" r="2"/><circle class="bub" cx="125" r="1.7"/></g>' +
+    "</g></g></g>" + dots + "</svg>";
+}
+
+/* y of the water surface for a fraction of the goal (above the head when full). */
+function hycWaterLevel(figure, p) {
+  const f = HYC_FIGURES[figure] || HYC_FIGURES.man;
+  const feet = HYC_VIEWBOX.feet;
+  const lvl = Math.max(0, Math.min(1, p));
+  return lvl >= 1 ? f.top - 6 : feet - (feet - f.top) * lvl;
+}
+
 class HydrationCard extends HTMLElement {
   static getConfigElement() {
     return document.createElement(HYC_EDITOR_TAG);
@@ -818,15 +1255,37 @@ class HydrationCard extends HTMLElement {
   }
 
   getCardSize() {
+    if (this._isBody()) return this._c && this._c.show_buttons !== false ? 8 : 6;
     return this._c && this._c.show_buttons !== false ? 5 : 3;
   }
 
   getGridOptions() {
-    return { columns: 12, rows: "auto" };
+    return this._isBody() ? { columns: 12, rows: "auto", min_columns: 6 } : { columns: 12, rows: "auto" };
+  }
+
+  _isBody() {
+    return !this._c || this._c.layout !== "classic";
   }
 
   connectedCallback() {
     if (!this._built && this._c) this._build();
+    else if (this._built && this._isBody()) this._observe();
+    /* every minute: the pace moves with the clock; the streak is read again
+       once an hour */
+    if (!this._tick) {
+      this._tick = setInterval(() => {
+        if (!this._h || !this._built) return;
+        this._fetchStreak();
+        this._render();
+      }, 60000);
+    }
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._tick);
+    this._tick = null;
+    if (this._ro) this._ro.disconnect();
+    this._ro = null;
   }
 
   set hass(h) {
@@ -834,6 +1293,7 @@ class HydrationCard extends HTMLElement {
     if (!this._c) return;
     if (!this._built || hycLocaleKey(h) !== this._lkey) this._build();
     else this._render();
+    this._fetchStreak();
   }
 
   get hass() {
@@ -857,6 +1317,172 @@ class HydrationCard extends HTMLElement {
   _build() {
     if (!this._c) return;
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    if (this._ro) this._ro.disconnect();
+    this._ro = null;
+    if (this._isBody()) this._buildBody();
+    else this._buildClassic();
+  }
+
+  /* The body layout: a figure that fills up with water, zones, schedule. */
+  _buildBody() {
+    const c = this._c;
+    const lang = hycLang(this._h);
+    this._lang = lang;
+    this._lkey = hycLocaleKey(this._h);
+    const presets = hycPresets(c, lang);
+    const main = hycPrimary(presets, c);
+    const canAdd = c.show_buttons !== false && !!main;
+    const figure = HYC_FIGURES[c.figure] ? c.figure : HYC_DEFAULTS.figure;
+    const zonesOn = c.show_zones !== false;
+    this._main = canAdd ? main : null;
+    this._figure = figure;
+    let btns = "";
+    for (const p of presets) {
+      const label = hycEsc(hycT(lang, "add", { amount: hycAmount(this._h, p.ml) }));
+      btns += '<button type="button" class="bp' + (p.i === main.i ? " main" : "") + '" data-ml="' + p.ml + '" title="' + label +
+        '" aria-label="' + label + '"><ha-icon icon="' + hycEsc(p.icon) + '"></ha-icon>' +
+        '<span class="bpml">+' + hycEsc(hycFormat(this._h, p.ml, 0, 0)) + "</span>" +
+        '<span class="bpn">' + hycEsc(p.name) + "</span></button>";
+    }
+    let zones = "";
+    for (const z of HYC_ZONES) {
+      zones += '<div class="zone" data-z="' + z.key + '"><div class="zt"><ha-icon icon="mdi:check" hidden></ha-icon><span>' +
+        hycEsc(hycT(lang, "zone_" + z.key)) + '</span></div><div class="zs"></div></div>';
+    }
+    this.shadowRoot.innerHTML =
+      "<style>" + HYC_CSS + "</style>" +
+      '<ha-card class="body"><div class="bh"><div class="bt">' + hycEsc(c.title || hycT(lang, "title")) + "</div>" +
+      '<span class="streak" id="streak" hidden><ha-icon icon="mdi:fire"></ha-icon><span id="streakt"></span></span></div>' +
+      '<div class="stage' + (zonesOn ? "" : " nozones") + '" id="stage">' +
+      '<button type="button" class="fig" id="fig">' + hycFigureSvg(figure) + "</button>" +
+      (zonesOn ? '<svg class="links" id="links" aria-hidden="true" focusable="false"></svg>' : "") +
+      '<div class="totw"><button type="button" class="tot" id="valbox" title="' + hycEsc(hycT(lang, "details")) + '" aria-label="' +
+      hycEsc(hycT(lang, "details")) + '"><span class="bv" id="v">--</span><span class="bof" id="of"></span></button>' +
+      '<div class="toast" id="toast" aria-live="polite"></div></div>' +
+      (zonesOn ? '<div class="zones" id="zones">' + zones + "</div>" : "") + "</div>" +
+      '<div class="bmsg" id="msg"></div><div class="bsub" id="sub"></div>' +
+      (c.show_schedule_note !== false ? '<div class="bnote">' + hycEsc(hycT(lang, "schedule_note")) + "</div>" : "") +
+      (canAdd ? '<div class="bgrid" id="grid" style="--n:' + presets.length + '">' + btns +
+        '<button type="button" class="bundo" id="ubtn" disabled><ha-icon icon="mdi:undo-variant"></ha-icon></button></div>' : "") +
+      '<div class="note" id="note" hidden></div></ha-card>';
+    const root = this.shadowRoot;
+    root.querySelector("ha-card").style.setProperty("--hyc-water", hycColor(c.color));
+    /* tap: adds the main amount (or opens the details when there are no
+       buttons); press and hold for 500 ms: opens the details */
+    const fig = root.getElementById("fig");
+    const tap = () => {
+      if (this._main) this._add(this._main.ml, root.querySelector(".bp.main"));
+      else this._moreInfo();
+    };
+    let timer = null;
+    const cancel = () => { clearTimeout(timer); timer = null; };
+    fig.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== undefined && ev.button !== 0) return;
+      this._long = false;
+      cancel();
+      timer = setTimeout(() => {
+        timer = null;
+        this._long = true;
+        hycHaptic("medium");
+        this._moreInfo();
+      }, 500);
+    });
+    for (const t of ["pointerup", "pointerleave", "pointercancel"]) fig.addEventListener(t, cancel);
+    fig.addEventListener("contextmenu", (ev) => ev.preventDefault());
+    fig.addEventListener("click", () => {
+      if (this._long) {
+        this._long = false;
+        return;
+      }
+      tap();
+    });
+    const zonesEl = root.getElementById("zones");
+    if (zonesEl) zonesEl.addEventListener("click", (ev) => {
+      if (ev.target && ev.target.closest && ev.target.closest(".zone")) tap();
+    });
+    root.getElementById("valbox").addEventListener("click", () => this._moreInfo());
+    const grid = root.getElementById("grid");
+    if (grid) grid.addEventListener("click", (ev) => {
+      const b = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+      if (!b) return;
+      if (b.id === "ubtn") this._undo();
+      else if (b.classList.contains("bp")) this._add(Number(b.dataset.ml), b);
+    });
+    this._observe();
+    this._built = true;
+    this._sig = null;
+    this._render();
+  }
+
+  /* The curves of the zones follow the size of the card. */
+  _observe() {
+    const stage = this.shadowRoot && this.shadowRoot.getElementById("stage");
+    if (!stage || this._ro || typeof ResizeObserver === "undefined") return;
+    this._ro = new ResizeObserver(() => this._links());
+    this._ro.observe(stage);
+  }
+
+  /* Curves from the points of the figure to the labels of the zones. */
+  _links() {
+    const root = this.shadowRoot;
+    const svg = root && root.getElementById("links");
+    if (!svg) return;
+    const stage = root.getElementById("stage");
+    const fig = root.querySelector(".fig svg");
+    if (!stage || !fig || getComputedStyle(svg).display === "none") return;
+    const sr = stage.getBoundingClientRect(), fr = fig.getBoundingClientRect();
+    if (!sr.width || !fr.width || !fr.height) return;
+    const V = HYC_VIEWBOX;
+    const k = Math.min(fr.width / V.w, fr.height / V.h);
+    const ox = fr.left - sr.left + (fr.width - V.w * k) / 2;
+    const oy = fr.top - sr.top + (fr.height - V.h * k) / 2;
+    const f = HYC_FIGURES[this._figure] || HYC_FIGURES.man;
+    const n = (x) => x.toFixed(1);
+    let out = "";
+    for (const z of HYC_ZONES) {
+      const el = root.querySelector('.zone[data-z="' + z.key + '"]');
+      if (!el) continue;
+      const t = el.querySelector(".zt").getBoundingClientRect();
+      const x1 = ox + (f[z.point][0] - V.x) * k + 4, y1 = oy + (f[z.point][1] - V.y) * k;
+      const x2 = t.left - sr.left - 6, y2 = t.top - sr.top + t.height / 2;
+      const dx = Math.max(16, (x2 - x1) * 0.5);
+      out += '<path class="' + (el.classList.contains("on") ? "on" : "") + '" d="M' + n(x1) + " " + n(y1) + " C" + n(x1 + dx) + " " + n(y1) +
+        " " + n(x2 - dx) + " " + n(y2) + " " + n(x2) + " " + n(y2) + '"/>';
+    }
+    svg.setAttribute("viewBox", "0 0 " + n(sr.width) + " " + n(sr.height));
+    svg.innerHTML = out;
+  }
+
+  /* Days in a row with the goal reached, from the recorder statistics of the
+     total: read when the card is shown and then once an hour, never stored. */
+  async _fetchStreak() {
+    const h = this._h, c = this._c;
+    if (!h || !c || !this._built || !this._isBody() || c.show_streak === false || !h.callWS) return;
+    const key = this._resolve().entity;
+    if (!h.states || !h.states[key]) return;
+    const s = this._streak;
+    if (this._streakBusy || (s && s.key === key && Date.now() - s.at < HYC_STREAK_EVERY)) return;
+    this._streakBusy = true;
+    const now = Date.now();
+    let rows = null;
+    try {
+      const res = await h.callWS({
+        type: "recorder/statistics_during_period",
+        start_time: new Date(now - HYC_STREAK_DAYS * 86400000).toISOString(),
+        end_time: new Date(now).toISOString(),
+        statistic_ids: [key], period: "day", types: ["max"], units: { volume: "mL" }
+      });
+      rows = res && Array.isArray(res[key]) ? res[key] : [];
+    } catch (e) {
+      rows = null; /* no recorder or no statistics: no streak */
+    }
+    this._streak = { key, at: now, rows };
+    this._streakBusy = false;
+    this._render();
+  }
+
+  /* The classic layout: the glass of version 1. */
+  _buildClassic() {
     const c = this._c;
     const lang = hycLang(this._h);
     this._lang = lang;
@@ -948,6 +1574,93 @@ class HydrationCard extends HTMLElement {
   }
 
   _render() {
+    if (!this._h || !this._c || !this._built) return;
+    if (this._isBody()) this._renderBody();
+    else this._renderClassic();
+  }
+
+  _renderBody() {
+    const h = this._h, c = this._c;
+    const root = this.shadowRoot;
+    const lang = this._lang;
+    const d = this._values();
+    const v = d.value, target = d.target;
+    const tz = hycTimeZone(h);
+    const now = new Date();
+    const nowMin = hycMinutesIn(now, tz);
+    const wb = hycWakeBed(c, h, tz);
+    const glass = Number(c.glass_size) > 0 ? Number(c.glass_size) : HYC_DEFAULTS.glass_size;
+    const st = this._streak;
+    const streak = c.show_streak !== false && st && st.rows
+      ? hycStreak(st.rows, target, v, now, h.config && h.config.time_zone) : null;
+    const sig = [v, d.last, target, nowMin, wb.wake, wb.bed, streak, h.locale && h.locale.time_format].join("|");
+    if (sig === this._sig) return;
+    this._sig = sig;
+    const p = v === null ? 0 : v / target;
+    const sch = hycSchedule(target, glass, wb.wake, wb.bed);
+    const pace = v === null ? null : hycPace(v, sch.expected(nowMin));
+    const total = v === null ? "--" : hycLitres(h, v);
+    const goal = hycLitres(h, target);
+    const chip = root.getElementById("streak");
+    chip.hidden = !(streak >= 2);
+    if (streak >= 2) root.getElementById("streakt").textContent = hycT(lang, "streak", { n: streak });
+    root.getElementById("v").textContent = total;
+    root.getElementById("of").textContent = hycT(lang, "of_goal", { target: goal,
+      percent: v === null ? "--%" : Math.round(Math.min(999, p * 100)) + "%" });
+    /* water level, bubbles */
+    const level = hycWaterLevel(this._figure, p);
+    const water = root.getElementById("water");
+    water.style.transform = "translateY(" + level.toFixed(1) + "px)";
+    water.style.opacity = p > 0 ? "1" : "0";
+    const bubbles = root.getElementById("bubbles");
+    bubbles.style.display = p > 0.08 ? "" : "none";
+    const from = HYC_VIEWBOX.feet - 8 - level;
+    for (const b of bubbles.querySelectorAll("circle")) {
+      b.setAttribute("cy", from.toFixed(1));
+      b.style.setProperty("--rise", (-(from - 10)).toFixed(1) + "px");
+    }
+    const fig = root.getElementById("fig");
+    const figLabel = this._main
+      ? hycT(lang, "figure_add", { total, target: goal, amount: hycAmount(h, this._main.ml) })
+      : hycT(lang, "figure_info", { total, target: goal });
+    fig.setAttribute("aria-label", figLabel);
+    fig.title = figLabel;
+    /* zones */
+    for (const z of hycZones(v, target)) {
+      const dot = root.querySelector('.dot[data-z="' + z.key + '"]');
+      if (dot) dot.classList.toggle("on", z.reached);
+      const el = root.querySelector('.zone[data-z="' + z.key + '"]');
+      if (!el) continue;
+      el.classList.toggle("on", z.reached);
+      el.querySelector("ha-icon").hidden = !z.reached;
+      el.querySelector(".zs").textContent = z.reached ? hycT(lang, "zone_reached")
+        : hycT(lang, "zone_due", { amount: hycLitres(h, z.ml), time: hycDueClock(h, sch.dueTime(z.ml)) });
+    }
+    /* message */
+    root.getElementById("msg").textContent = v === null ? "" : hycT(lang, hycMessageKey(p, pace.state));
+    let sub;
+    if (v === null) sub = hycT(lang, "unavailable");
+    else if (p >= 1) sub = v > target ? hycT(lang, "over", { amount: hycLitres(h, v - target) }) : hycT(lang, "goal_reached");
+    else {
+      const n = hycGlassesLeft(v, target, glass);
+      const amount = hycAmount(h, Math.round(Math.abs(pace.diff) / 10) * 10);
+      sub = hycT(lang, n === 1 ? "glasses_left_one" : "glasses_left", { n }) + " · " +
+        hycT(lang, "pace_" + pace.state, { amount });
+    }
+    root.getElementById("sub").textContent = sub;
+    /* undo */
+    const ub = root.getElementById("ubtn");
+    if (ub) {
+      const can = d.last !== null && d.last > 0;
+      ub.disabled = !can;
+      const label = can ? hycT(lang, "undo_last_add", { amount: hycAmount(h, d.last) }) : hycT(lang, "undo_nothing");
+      ub.setAttribute("aria-label", label);
+      ub.title = label;
+    }
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => this._links());
+  }
+
+  _renderClassic() {
     const h = this._h, c = this._c;
     if (!h || !c || !this._built) return;
     const root = this.shadowRoot;
@@ -972,7 +1685,7 @@ class HydrationCard extends HTMLElement {
     src.hidden = !showSrc;
     if (showSrc) src.textContent = hycT(lang, "split", { source: hycAmount(h, d.source), logged: hycAmount(h, d.logged) });
     const msg = root.getElementById("msg");
-    msg.textContent = v === null ? "" : hycT(lang, hycMessageKey(p));
+    msg.textContent = v === null ? "" : hycT(lang, hycStageKey(p));
     msg.className = "msg" + (done ? " done" : "");
     root.getElementById("svg").innerHTML = hycGlassSvg(p);
     const cups = root.getElementById("cups");
@@ -1115,7 +1828,8 @@ async function hycEnsureHaForm() {
   await Promise.race([customElements.whenDefined("ha-form"), new Promise((r) => setTimeout(r, 2000))]);
 }
 
-function hycEditorSchema(lang) {
+function hycEditorSchema(lang, config) {
+  const body = !config || config.layout !== "classic";
   const amount = (min) => ({ number: { min, max: HYC_MAX_ONE, step: 10, mode: "box", unit_of_measurement: "mL" } });
   const presets = [];
   for (let i = 1; i <= HYC_PRESETS; i++) {
@@ -1129,20 +1843,50 @@ function hycEditorSchema(lang) {
       ]
     });
   }
-  return [
-    { type: "grid", name: "", schema: [
-      { name: "title", selector: { text: {} } },
-      { name: "icon", selector: { icon: {} } }
-    ] },
+  const select = (name, values, label) => ({ name, selector: { select: { mode: "dropdown",
+    options: values.map((v) => ({ value: v, label: label(v) })) } } });
+  const head = [
+    select("layout", HYC_LAYOUTS, (v) => hycT(lang, "ed_layout_" + v)),
+    body
+      ? { type: "grid", name: "", schema: [
+        { name: "title", selector: { text: {} } },
+        select("figure", Object.keys(HYC_FIGURES), (v) => hycT(lang, "ed_figure_" + v))
+      ] }
+      : { type: "grid", name: "", schema: [
+        { name: "title", selector: { text: {} } },
+        { name: "icon", selector: { icon: {} } }
+      ] },
     { type: "grid", name: "", schema: [
       { name: "target", selector: { number: { min: 500, max: HYC_MAX_DAY, step: 50, mode: "box", unit_of_measurement: "mL" } } },
       { name: "glass_size", selector: amount(50) }
-    ] },
-    { type: "grid", name: "", schema: [
-      { name: "show_glasses", selector: { boolean: {} } },
-      { name: "show_buttons", selector: { boolean: {} } }
     ] }
-  ].concat(presets, [{
+  ];
+  const look = body
+    ? [
+      { name: "color", selector: { text: {} } },
+      { type: "grid", name: "", schema: [
+        { name: "show_zones", selector: { boolean: {} } },
+        { name: "show_streak", selector: { boolean: {} } },
+        { name: "show_schedule_note", selector: { boolean: {} } },
+        { name: "show_buttons", selector: { boolean: {} } }
+      ] },
+      select("primary_preset", ["1", "2", "3", "4"], (v) => hycT(lang, "ed_preset", { n: v })),
+      { name: "schedule", type: "expandable", flatten: true, title: hycT(lang, "ed_schedule"), schema: [
+        { type: "grid", name: "", schema: [
+          { name: "wake_time", selector: { time: {} } },
+          { name: "bed_time", selector: { time: {} } }
+        ] },
+        { name: "wake_entity", selector: { entity: { domain: ["input_datetime", "sensor"] } } },
+        { name: "bed_entity", selector: { entity: { domain: ["input_datetime", "sensor"] } } }
+      ] }
+    ]
+    : [
+      { type: "grid", name: "", schema: [
+        { name: "show_glasses", selector: { boolean: {} } },
+        { name: "show_buttons", selector: { boolean: {} } }
+      ] }
+    ];
+  return head.concat(look, presets, [{
     name: "helpers", type: "expandable", flatten: true, title: hycT(lang, "ed_entities"), schema: [
       { name: "source_entity", selector: { entity: { domain: "sensor" } } },
       { name: "entity", selector: { entity: { domain: "sensor" } } },
@@ -1176,6 +1920,13 @@ function hycCleanConfig(config, hass) {
     const v = out[k];
     if (v === "" || v === undefined || v === null) delete out[k];
     else if (k in HYC_DEFAULTS && v === HYC_DEFAULTS[k]) delete out[k];
+    else if (k === "primary_preset" && Number(v) === HYC_DEFAULTS.primary_preset) delete out[k];
+    else if (k === "primary_preset") out[k] = Number(v);
+    else if ((k === "wake_time" || k === "bed_time") && hycParseTime(v) !== null) {
+      const t = hycParseTime(v);
+      out[k] = String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
+      if (out[k] === HYC_DEFAULTS[k]) delete out[k];
+    }
     else if (k === "title" && langs.some((l) => HYC_I18N[l].title === v)) delete out[k];
     else {
       const m = /^preset(\d+)_name$/.exec(k);
@@ -1223,12 +1974,13 @@ class HydrationCardEditor extends HTMLElement {
     const st = this._hass.states || {};
     const data = Object.assign({}, HYC_DEFAULTS, this._config);
     for (let i = 1; i <= HYC_PRESETS; i++) if (!data["preset" + i + "_name"]) data["preset" + i + "_name"] = hycT(lang, "p" + i);
+    data.primary_preset = String(data.primary_preset);
     data.source_entity = r.source_entity || undefined;
     for (const k of ["entity", "logged_entity", "last_entity", "script"]) data[k] = st[r[k]] || this._config[k] ? r[k] : undefined;
     delete data.type;
     for (const k of Object.keys(HYC_LEGACY).concat(HYC_DROPPED)) delete data[k];
     this._form.hass = this._hass;
-    this._form.schema = hycEditorSchema(lang);
+    this._form.schema = hycEditorSchema(lang, this._config);
     this._form.data = data;
     this._renderHelpersPanel();
     if (this._hass.user && this._hass.user.is_admin && st[r.script] && !this._repairAsked) {
@@ -1346,7 +2098,7 @@ if (customElements.get(HYC_TAG)) {
   window.customCards.push({
     type: HYC_TAG,
     name: "Hydration Card",
-    description: "Water drunk today in an animated glass, with quick buttons to add a glass or a bottle and undo.",
+    description: "Water drunk today in a figure that fills up with water (or a glass), with a drinking schedule, a streak and quick buttons to add water and undo.",
     preview: true,
     documentationURL: HYC_REPO_URL
   });

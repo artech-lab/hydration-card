@@ -1,27 +1,41 @@
 # Every option, with its default value unless noted.
 type: custom:hydration-card
+layout: body                      # body (a figure that fills up with water) or classic (the glass of version 1)
 title: Hydration                  # default: "Hydration" in the language of the profile
-icon: mdi:cup-water
 target: 2000                      # daily goal, mL
-glass_size: 250                   # mL per glass in the row of glasses
+glass_size: 250                   # mL per glass: "N glasses to go", first glass of the schedule, row of glasses (classic)
+# Body layout
+figure: woman                     # default: man
+color: teal                       # default: var(--info-color, #03a9f4); a theme color name, #hex or any CSS color
+show_zones: true
+show_streak: true
+show_schedule_note: true
+primary_preset: 2                 # the highlighted button, also added by tapping the figure
+# Schedule: a glass within 30 minutes of waking up, then even until 2 h before bed
+wake_time: "07:00"
+bed_time: "23:00"                 # earlier than wake_time means after midnight
+# wake_entity: input_datetime.wake_up   # an input_datetime with a time or a timestamp sensor; wins over wake_time
+# bed_entity: input_datetime.bedtime
+# Classic layout
+icon: mdi:cup-water
 show_glasses: true
 show_buttons: true
 # Quick buttons: name (default: localized), amount in mL (0 hides the button), icon
-preset1_name: Glass
-preset1_ml: 250
-preset1_icon: mdi:cup-water
-preset2_name: Bottle
-preset2_ml: 500
-preset2_icon: mdi:bottle-tonic-outline
+preset1_name: Sip
+preset1_ml: 150
+preset1_icon: mdi:water
+preset2_name: Glass
+preset2_ml: 250
+preset2_icon: mdi:cup-water
 preset3_name: Can
-preset3_ml: 330                   # default: 750 mL, mdi:bottle-tonic
+preset3_ml: 330                   # default: Bottle, 500 mL, mdi:bottle-tonic-outline
 preset3_icon: mdi:glass-tulip
 preset4_name: Big bottle
-preset4_ml: 1000
+preset4_ml: 750
 preset4_icon: mdi:bottle-soda-classic-outline
 # Sensors and helpers: leave them out to use the ones of the card
 source_entity: sensor.my_phone_daily_hydration   # default: found automatically
-# entity: sensor.hydration_today                 # total of the day
+# entity: sensor.hydration_today                 # total of the day (its statistics give the streak)
 # logged_entity: input_number.hydration_logged_today
 # last_entity: input_number.hydration_last_amount
 # script: script.hydration_log_water             # setting this one (or the two above) turns off the automatic helpers

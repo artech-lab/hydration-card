@@ -6,8 +6,33 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-20
+
+### Added
+
+- **Body layout** (`layout: body`, the new default): a human figure that fills up with water from the feet to
+  the head, with a gradient, two animated waves and bubbles. `figure: man` or `figure: woman`; `color` sets
+  the water color (a theme color name, `#hex` or CSS) and every shade comes from it.
+- **Zones** on the figure (`show_zones`): *Active muscles* at 30% of the goal, *More energy* at 60%, *Clear
+  mind* at 100%, each linked to its point on the figure and showing the time by which it is due.
+- **Drinking schedule** (`wake_time`, `bed_time`, or `wake_entity` / `bed_entity` from an `input_datetime` or a
+  timestamp sensor): a glass within 30 minutes of waking up, then the rest of the goal spread evenly until 2 h
+  before bed. The card says whether you are ahead, on track or behind, with a message for each case and
+  "N glasses to go"; `show_schedule_note` shows the rule. Sources in the README (*When to drink*).
+- **Streak** (`show_streak`): days in a row with the goal reached, read from the recorder statistics of the
+  total of the day (once an hour, nothing stored in the browser).
+- **Tap on the figure** (or on a zone) adds the main amount (`primary_preset`, the highlighted button); press
+  and hold for 500 ms, or tap the total, to open the history.
+- Undo is an icon button, disabled when there is nothing to undo; the figure and the total are real buttons
+  with visible focus; animations stop with *reduce motion*; under 340 px the zones move below the figure.
+- Every new option in the visual editor, which shows only the options of the chosen layout.
+
 ### Changed
 
+- The default layout is the body layout: `layout: classic` keeps the glass of version 1, unchanged.
+- **Default quick buttons**: sip 150 mL (`mdi:water`), glass 250 mL, bottle 500 mL, big bottle 750 mL
+  (`mdi:bottle-soda-classic-outline`). Buttons already set in a configuration do not change.
+- In the sections view the card needs at least 6 columns.
 - The card source is now UTF-8: translations no longer need `\uXXXX` escapes. CI checks the encoding and
   rejects invisible or bidirectional control characters.
 
@@ -42,5 +67,6 @@ First public release.
 - English and Italian, numbers in the format of the Home Assistant profile; visual editor for every option.
 - YAML package `examples/packages/hydration.yaml` with the same helpers.
 
-[Unreleased]: https://github.com/artech-lab/hydration-card/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/artech-lab/hydration-card/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/artech-lab/hydration-card/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/artech-lab/hydration-card/releases/tag/v1.0.0

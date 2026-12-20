@@ -7,14 +7,17 @@
 
 **English** | [Italiano](README.it.md)
 
-A Home Assistant dashboard card for the water you drink each day, playful but clear: a glass that fills up
-with an animated wave, the litres and the percentage of your daily goal, a message for every stage and a
-row of glasses. **Quick buttons** add a glass or a bottle in one tap, with **undo**. If your phone tracks
-hydration (for example Health Connect through the companion app) its water is added to the total.
+A Home Assistant dashboard card for the water you drink each day, playful but clear: a **human figure that
+fills up with water** (man or woman) with animated waves, the litres and the percentage of your daily goal,
+three zones that light up along the way, a **drinking schedule** from wake-up to bedtime that tells you if you
+are on track, and a **streak** of days with the goal reached. **Quick buttons** add a sip, a glass or a bottle in
+one tap (or tap the figure), with **undo**. If your phone tracks hydration (for example Health Connect through
+the companion app) its water is added to the total. The glass of version 1 is still available as
+`layout: classic`.
 
 Add it and it works: no YAML, no helpers to create by hand, no restarts.
 
-<img src="https://raw.githubusercontent.com/artech-lab/hydration-card/main/images/preview.png" alt="The card with demo data: English with the dark theme, Italian with the light theme" width="760">
+<img src="https://raw.githubusercontent.com/artech-lab/hydration-card/main/images/preview.png" alt="The card with demo data: man and woman figures, English and Italian, dark and light theme, half way and goal reached" width="760">
 
 <sub>Screenshots made with fictional demo data.</sub>
 
@@ -23,17 +26,25 @@ Add it and it works: no YAML, no helpers to create by hand, no restarts.
 - **Zero configuration**: the first time an administrator adds water, the card creates its helpers in Home
   Assistant by itself (see [How it works](#how-it-works)). The hydration sensor of your phone, if any, is
   found automatically.
-- **Quick buttons**: four configurable buttons (by default glass 250 mL, bottle 500 mL, bottle 750 mL,
-  big bottle 1 L), with haptic feedback in the companion app and a "+250 mL" toast.
-- **Undo** the last amount, shown only when there is something to undo.
-- **Animated glass**: wave and bubbles while it fills, green when the goal is reached.
+- **A figure that fills up**: man or woman, water with two waves and bubbles in the color you choose, from
+  the feet to the head. Tap it to add your main amount, press and hold it for the history.
+- **Zones**: *Active muscles* at 30% of the goal, *More energy* at 60%, *Clear mind* at 100%, each with the
+  time by which you should reach it.
+- **When to drink**: a glass when you wake up, then the rest spread evenly until 2 h before bed (see
+  [When to drink](#when-to-drink)). The card tells you if you are ahead, on track or behind.
+- **Streak**: the days in a row with the goal reached, read from the statistics of Home Assistant.
+- **Quick buttons**: four configurable buttons (by default sip 150 mL, glass 250 mL, bottle 500 mL,
+  big bottle 750 mL), the main one highlighted, with haptic feedback in the companion app and a "+250 mL"
+  toast.
+- **Undo** the last amount (the button is disabled when there is nothing to undo).
+- **Classic layout**: the animated glass of version 1, with `layout: classic`.
 - **Your data stays in Home Assistant**: nothing is stored or calculated in the browser. The total of the day
   is a sensor with history and long-term statistics, ready for automations, goals and other cards.
 - **One total, many sources**: the water of the app plus the water added with the card, from any device or
   dashboard, and from automations, NFC tags or voice through the same script.
 - **English and Italian**, following the language and number format of your Home Assistant profile.
-- **Native look**: theme colours, light and dark mode, sections layout, keyboard accessible, a visual editor
-  for every option.
+- **Native look**: theme colours, light and dark mode, sections layout (from 6 columns), keyboard accessible,
+  animations off with *reduce motion*, a visual editor for every option.
 
 ## Requirements
 
@@ -70,8 +81,9 @@ In a dashboard: *Edit → Add card → Hydration Card*. Nothing else is needed:
 type: custom:hydration-card
 ```
 
-Tap a quick button to add water and **Undo last** to take it back. Tap the glass or the values to open the
-history of the total of the day. The first time, an administrator has to add water once: the card shows
+Tap a quick button (or the figure, for the highlighted amount) to add water and the undo button to take it
+back. Tap the total, or press and hold the figure, to open the history of the total of the day. In the
+classic layout, tap the glass or the values. The first time, an administrator has to add water once: the card shows
 "Creating the helpers in Home Assistant..." for a few seconds and then works for everybody.
 
 ## How it works
@@ -116,15 +128,26 @@ Every option is optional and available in the visual editor.
 
 | Option | Default | Description |
 | --- | --- | --- |
+| `layout` | `body` | `body`: the figure that fills up; `classic`: the glass of version 1. |
 | `title` | "Hydration" (localized) | Card title. |
-| `icon` | `mdi:cup-water` | Header icon. |
+| `figure` | `man` | `man` or `woman` (body layout). |
+| `color` | `var(--info-color, #03a9f4)` | Color of the water (body layout): a theme color name (`blue`, `teal`, `primary`…), a `#hex` color or any CSS color. Every shade comes from it. |
 | `target` | `2000` | Daily goal in mL. |
-| `glass_size` | `250` | mL of one glass in the row of glasses (up to 16 glasses). |
-| `show_glasses` | `true` | Row of glasses. |
+| `glass_size` | `250` | mL of one glass: "N glasses to go", the first glass of the schedule, the row of glasses of the classic layout. |
+| `wake_time` | `07:00` | Wake-up time, for the schedule (body layout). |
+| `bed_time` | `23:00` | Bedtime; a time before `wake_time` means after midnight. |
+| `wake_entity` | – | Wake-up time from an entity: an `input_datetime` with a time, or a sensor with `device_class: timestamp` (its local time). When valid it wins over `wake_time`. |
+| `bed_entity` | – | Bedtime from an entity, as above. |
+| `show_zones` | `true` | Zones on the figure. |
+| `show_streak` | `true` | Streak chip (shown from 2 days). |
+| `show_schedule_note` | `true` | Note on the schedule. |
+| `primary_preset` | `2` | The highlighted button (1–4), also added by tapping the figure. |
 | `show_buttons` | `true` | Quick buttons and undo. |
-| `preset1_name` … `preset4_name` | Glass, Bottle, Bottle, Big bottle (localized) | Names of the four buttons. |
-| `preset1_ml` … `preset4_ml` | `250`, `500`, `750`, `1000` | Amounts in mL; `0` hides the button. |
-| `preset1_icon` … `preset4_icon` | `mdi:cup-water`, `mdi:bottle-tonic-outline`, `mdi:bottle-tonic`, `mdi:bottle-soda-classic-outline` | Icons of the buttons. |
+| `icon` | `mdi:cup-water` | Header icon (classic layout). |
+| `show_glasses` | `true` | Row of glasses (classic layout). |
+| `preset1_name` … `preset4_name` | Sip, Glass, Bottle, Big bottle (localized) | Names of the four buttons. |
+| `preset1_ml` … `preset4_ml` | `150`, `250`, `500`, `750` | Amounts in mL; `0` hides the button. |
+| `preset1_icon` … `preset4_icon` | `mdi:water`, `mdi:cup-water`, `mdi:bottle-tonic-outline`, `mdi:bottle-soda-classic-outline` | Icons of the buttons. |
 | `source_entity` | found automatically | Hydration sensor of the app, added to the total. |
 | `entity` | `sensor.hydration_today` | Total of the day shown by the card. |
 | `logged_entity` | `input_number.hydration_logged_today` | Water added today. |
@@ -135,11 +158,39 @@ Setting `script`, `logged_entity` or `last_entity` means you manage the helpers 
 creates any. See [`examples/`](examples) for a full configuration. The option `phone_entity` of earlier inline
 versions of the card still works; the visual editor renames it to `source_entity` when saving.
 
+The text on the highlighted button is dark, for contrast with the default light blue: with a dark `color`
+choose a lighter shade.
+
 ### The daily goal
 
 The default goal is 2 L of drinks a day. EFSA sets the adequate intake of *total* water at 2.0 L a day for
-women and 2.5 L for men, of which about 20% usually comes from food [1]. Needs grow with heat, exercise,
+women and 2.5 L for men, of which about 20% usually comes from food [1][2]. Needs grow with heat, exercise,
 pregnancy and breastfeeding: set your own goal with `target`.
+
+### When to drink
+
+No health authority sets a timetable for drinking: the schedule of the card is a practical rule derived from
+these sources, not a medical prescription.
+
+- **How much**: the daily goal (`target`), in line with the EFSA reference values [1][2].
+- **Until when**: drinking stops 2 h before bed. Reducing fluids in the hours before sleep is the first advice
+  for waking up at night to pass urine (nocturia) [3][4].
+- **How**: a glass (`glass_size`) within 30 minutes of waking up, then the rest of the goal spread evenly
+  until the stop. With 07:00–23:00 and a goal of 2.5 L: 0.75 L by 10:30, 1.50 L by 15:00, 2.50 L by 21:00.
+
+The card compares the total with the amount expected by now: **ahead** from 150 mL more, **on track** down to
+100 mL less, otherwise **behind** by the difference. If you go to bed after midnight, set a `bed_time` earlier
+than `wake_time` (for example 01:00). With less than 4 h between the two, the goal is spread evenly over the
+whole interval. Times follow the 12/24 h format and the time zone of your profile, rounded to 15 minutes.
+
+### The streak
+
+The chip with the flame counts the days in a row with the goal reached, up to yesterday, plus today when the
+goal is already reached; it is shown from 2 days. The card reads the daily maximum of `sensor.hydration_today`
+from the long-term statistics of the recorder (the last 60 days, when the card is shown and then once an
+hour): nothing is stored in the browser. The sensor has `state_class: measurement`, so Home Assistant keeps
+these statistics by itself; a new installation shows the streak after two full days. Without statistics (for
+example a total sensor without `state_class`, or the recorder excluded for it) the chip is not shown.
 
 ## In automations, NFC tags and voice
 
@@ -215,10 +266,26 @@ This card is a tracking aid, not a medical device. Ask your doctor about the rig
 especially with heart or kidney conditions. Health Connect and other product names belong to their respective
 owners; this project is not affiliated with them.
 
+## Upgrading from 1.x
+
+- The default layout is now the figure: add `layout: classic` to keep the glass of version 1.
+- The default quick buttons changed (sip 150 mL, glass 250 mL, bottle 500 mL, big bottle 750 mL). Buttons
+  already set in your configuration do not change.
+- The helpers, their entity ids, the script fields and the automation are the same. A script created by 1.0.0
+  is repaired automatically the first time an administrator uses the card or opens its editor (only its
+  `sequence` is rewritten, see the changelog); a script kept in YAML has to be updated by hand from
+  [`examples/packages/hydration.yaml`](examples/packages/hydration.yaml).
+
 ## References
 
 1. EFSA Panel on Dietetic Products, Nutrition and Allergies (NDA). *Scientific Opinion on Dietary reference
    values for water.* EFSA Journal, 2010; 8(3):1459. [doi:10.2903/j.efsa.2010.1459](https://doi.org/10.2903/j.efsa.2010.1459)
+2. EFSA. *EFSA sets European dietary reference values for water intake* (press release, 26 March 2010).
+   [efsa.europa.eu](https://www.efsa.europa.eu/en/press/news/nda100326)
+3. Oelke M, et al. *A practical approach to the management of nocturia.* 2017.
+   [PubMed 28984060](https://pubmed.ncbi.nlm.nih.gov/28984060/)
+4. British Association of Urological Surgeons (BAUS). Patient information on nocturnal polyuria.
+   [baus.org.uk](https://www.baus.org.uk/)
 
 ## License
 

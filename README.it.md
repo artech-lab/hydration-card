@@ -7,11 +7,13 @@
 
 [English](README.md) | **Italiano**
 
-Una card per le plance di Home Assistant dedicata all'acqua che bevi ogni giorno, giocosa ma chiara: un
-bicchiere che si riempie con un'onda animata, i litri e la percentuale dell'obiettivo giornaliero, un
-messaggio per ogni fase e una fila di bicchieri. I **pulsanti rapidi** aggiungono un bicchiere o una borraccia
-con un tocco, con **annulla**. Se il telefono registra l'idratazione (per esempio Health Connect tramite l'app
-companion) la sua acqua viene sommata al totale.
+Una card per le plance di Home Assistant dedicata all'acqua che bevi ogni giorno, giocosa ma chiara: una
+**figura umana che si riempie d'acqua** (uomo o donna) con onde animate, i litri e la percentuale
+dell'obiettivo giornaliero, tre zone che si accendono lungo la strada, un **programma orario** dalla sveglia
+all'ora di dormire che ti dice se sei in linea, e una **serie** di giorni con l'obiettivo raggiunto. I
+**pulsanti rapidi** aggiungono un sorso, un bicchiere o una borraccia con un tocco (oppure tocca la figura),
+con **annulla**. Se il telefono registra l'idratazione (per esempio Health Connect tramite l'app companion) la
+sua acqua viene sommata al totale. Il bicchiere della versione 1 resta disponibile con `layout: classic`.
 
 Aggiungila e funziona: niente YAML, nessun helper da creare a mano, nessun riavvio.
 
@@ -24,17 +26,25 @@ Aggiungila e funziona: niente YAML, nessun helper da creare a mano, nessun riavv
 - **Nessuna configurazione**: la prima volta che un amministratore aggiunge acqua, la card crea da sola i suoi
   helper in Home Assistant (vedi [Come funziona](#come-funziona)). Il sensore di idratazione del telefono,
   se c'è, viene trovato in automatico.
-- **Pulsanti rapidi**: quattro pulsanti configurabili (di default bicchiere 250 mL, borraccia 500 mL,
-  borraccia 750 mL, bottiglia 1 L), con vibrazione nell'app companion e l'avviso "+250 mL".
-- **Annulla** l'ultima quantità, visibile solo quando c'è qualcosa da annullare.
-- **Bicchiere animato**: onda e bollicine mentre si riempie, verde quando raggiungi l'obiettivo.
+- **Una figura che si riempie**: uomo o donna, acqua con due onde e bollicine nel colore che scegli, dai
+  piedi alla testa. Toccala per aggiungere la quantità principale, tienila premuta per la cronologia.
+- **Zone**: *Muscoli attivi* al 30% dell'obiettivo, *Più energia* al 60%, *Mente lucida* al 100%, ciascuna
+  con l'ora entro cui raggiungerla.
+- **Quando bere**: un bicchiere al risveglio, poi il resto distribuito in modo uniforme fino a 2 h prima di
+  dormire (vedi [Quando bere](#quando-bere)). La card ti dice se sei avanti, in linea o indietro.
+- **Serie**: i giorni di fila con l'obiettivo raggiunto, letti dalle statistiche di Home Assistant.
+- **Pulsanti rapidi**: quattro pulsanti configurabili (di default sorso 150 mL, bicchiere 250 mL, borraccia
+  500 mL, bottiglia 750 mL), quello principale evidenziato, con vibrazione nell'app companion e l'avviso
+  "+250 mL".
+- **Annulla** l'ultima quantità (il pulsante è disattivato quando non c'è niente da annullare).
+- **Aspetto classico**: il bicchiere animato della versione 1, con `layout: classic`.
 - **I dati restano in Home Assistant**: nel browser non viene salvato né calcolato nulla. Il totale del giorno
   è un sensore con cronologia e statistiche a lungo termine, pronto per automazioni, obiettivi e altre card.
 - **Un solo totale, più fonti**: l'acqua dell'app più quella aggiunta con la card, da qualsiasi dispositivo o
   plancia, e da automazioni, tag NFC o comandi vocali tramite lo stesso script.
 - **Italiano e inglese**, secondo la lingua e il formato dei numeri del profilo di Home Assistant.
-- **Aspetto nativo**: colori del tema, modalità chiara e scura, layout a sezioni, accessibile da tastiera,
-  editor visuale per ogni opzione.
+- **Aspetto nativo**: colori del tema, modalità chiara e scura, layout a sezioni (da 6 colonne), accessibile
+  da tastiera, animazioni spente con *riduci movimento*, editor visuale per ogni opzione.
 
 ## Requisiti
 
@@ -72,8 +82,9 @@ In una plancia: *Modifica → Aggiungi scheda → Hydration Card*. Non serve alt
 type: custom:hydration-card
 ```
 
-Tocca un pulsante rapido per aggiungere acqua e **Annulla ultima** per toglierla. Tocca il bicchiere o i valori
-per aprire la cronologia del totale del giorno. La prima volta un amministratore deve aggiungere acqua una
+Tocca un pulsante rapido (o la figura, per la quantità evidenziata) per aggiungere acqua e il pulsante annulla
+per toglierla. Tocca il totale, o tieni premuta la figura, per aprire la cronologia del totale del giorno.
+Nell'aspetto classico tocca il bicchiere o i valori. La prima volta un amministratore deve aggiungere acqua una
 volta: la card mostra "Creazione degli helper in Home Assistant..." per qualche secondo e poi funziona per
 tutti.
 
@@ -120,15 +131,26 @@ Ogni opzione è facoltativa e disponibile nell'editor visuale.
 
 | Opzione | Default | Descrizione |
 | --- | --- | --- |
+| `layout` | `body` | `body`: la figura che si riempie; `classic`: il bicchiere della versione 1. |
 | `title` | "Idratazione" (tradotto) | Titolo della card. |
-| `icon` | `mdi:cup-water` | Icona dell'intestazione. |
+| `figure` | `man` | `man` (uomo) o `woman` (donna), aspetto body. |
+| `color` | `var(--info-color, #03a9f4)` | Colore dell'acqua (aspetto body): il nome di un colore del tema (`blue`, `teal`, `primary`…), un colore `#hex` o qualsiasi colore CSS. Tutte le sfumature derivano da questo. |
 | `target` | `2000` | Obiettivo giornaliero in mL. |
-| `glass_size` | `250` | mL di un bicchiere nella fila di bicchieri (fino a 16 bicchieri). |
-| `show_glasses` | `true` | Fila di bicchieri. |
+| `glass_size` | `250` | mL di un bicchiere: "Ancora N bicchieri", il primo bicchiere del programma, la fila di bicchieri dell'aspetto classico. |
+| `wake_time` | `07:00` | Ora della sveglia, per il programma (aspetto body). |
+| `bed_time` | `23:00` | Ora di andare a dormire; un orario prima di `wake_time` significa dopo mezzanotte. |
+| `wake_entity` | – | Ora della sveglia da un'entità: un `input_datetime` con orario, o un sensore con `device_class: timestamp` (la sua ora locale). Se valida vince su `wake_time`. |
+| `bed_entity` | – | Ora di dormire da un'entità, come sopra. |
+| `show_zones` | `true` | Zone sulla figura. |
+| `show_streak` | `true` | Chip della serie (da 2 giorni). |
+| `show_schedule_note` | `true` | Nota sugli orari. |
+| `primary_preset` | `2` | Il pulsante evidenziato (1–4), aggiunto anche toccando la figura. |
 | `show_buttons` | `true` | Pulsanti rapidi e annulla. |
-| `preset1_name` … `preset4_name` | Bicchiere, Borraccia, Borraccia, Bottiglia (tradotti) | Nomi dei quattro pulsanti. |
-| `preset1_ml` … `preset4_ml` | `250`, `500`, `750`, `1000` | Quantità in mL; `0` nasconde il pulsante. |
-| `preset1_icon` … `preset4_icon` | `mdi:cup-water`, `mdi:bottle-tonic-outline`, `mdi:bottle-tonic`, `mdi:bottle-soda-classic-outline` | Icone dei pulsanti. |
+| `icon` | `mdi:cup-water` | Icona dell'intestazione (aspetto classico). |
+| `show_glasses` | `true` | Fila di bicchieri (aspetto classico). |
+| `preset1_name` … `preset4_name` | Sorso, Bicchiere, Borraccia, Bottiglia (tradotti) | Nomi dei quattro pulsanti. |
+| `preset1_ml` … `preset4_ml` | `150`, `250`, `500`, `750` | Quantità in mL; `0` nasconde il pulsante. |
+| `preset1_icon` … `preset4_icon` | `mdi:water`, `mdi:cup-water`, `mdi:bottle-tonic-outline`, `mdi:bottle-soda-classic-outline` | Icone dei pulsanti. |
 | `source_entity` | trovato in automatico | Sensore di idratazione dell'app, sommato al totale. |
 | `entity` | `sensor.hydration_today` | Totale del giorno mostrato dalla card. |
 | `logged_entity` | `input_number.hydration_logged_today` | Acqua aggiunta oggi. |
@@ -140,12 +162,43 @@ ne crea mai. Vedi [`examples/`](examples) per una configurazione completa. L'opz
 precedenti versioni inline della card funziona ancora; l'editor visuale la rinomina in `source_entity` al
 salvataggio.
 
+Il testo del pulsante evidenziato è scuro, per il contrasto con l'azzurro predefinito: con un `color` scuro
+scegline una tonalità più chiara.
+
 ### L'obiettivo giornaliero
 
 L'obiettivo di default è 2 L di bevande al giorno. L'EFSA fissa l'assunzione adeguata di acqua *totale* a
-2,0 L al giorno per le donne e 2,5 L per gli uomini, di cui circa il 20% arriva di solito dal cibo [1]. Il
+2,0 L al giorno per le donne e 2,5 L per gli uomini, di cui circa il 20% arriva di solito dal cibo [1][2]. Il
 fabbisogno cresce con il caldo, l'attività fisica, la gravidanza e l'allattamento: imposta il tuo obiettivo con
 `target`.
+
+### Quando bere
+
+Nessun ente sanitario fissa un orario per bere: il programma della card è una regola pratica derivata da
+queste fonti, non una prescrizione medica.
+
+- **Quanto**: l'obiettivo giornaliero (`target`), in linea con i valori di riferimento dell'EFSA [1][2].
+- **Fino a quando**: si smette di bere 2 h prima di dormire. Ridurre i liquidi nelle ore prima del sonno è il
+  primo consiglio per chi si sveglia di notte per urinare (nicturia) [3][4].
+- **Come**: un bicchiere (`glass_size`) entro 30 minuti dalla sveglia, poi il resto dell'obiettivo distribuito
+  in modo uniforme fino allo stop. Con 07:00–23:00 e un obiettivo di 2,5 L: 0,75 L entro le 10:30, 1,50 L
+  entro le 15:00, 2,50 L entro le 21:00.
+
+La card confronta il totale con la quantità attesa a quest'ora: **avanti** da 150 mL in più, **in linea** fino a
+100 mL in meno, altrimenti **indietro** della differenza. Se vai a dormire dopo mezzanotte imposta un
+`bed_time` precedente a `wake_time` (per esempio 01:00). Con meno di 4 h tra i due, l'obiettivo è distribuito in
+modo uniforme su tutto l'intervallo. Gli orari seguono il formato 12/24 h e il fuso orario del profilo,
+arrotondati ai 15 minuti.
+
+### La serie
+
+Il chip con la fiamma conta i giorni di fila con l'obiettivo raggiunto, fino a ieri, più oggi se l'obiettivo è
+già raggiunto; compare da 2 giorni. La card legge il massimo giornaliero di `sensor.hydration_today` dalle
+statistiche a lungo termine del recorder (gli ultimi 60 giorni, quando la card viene mostrata e poi una volta
+l'ora): nel browser non viene salvato nulla. Il sensore ha `state_class: measurement`, quindi Home Assistant
+tiene queste statistiche da solo; una nuova installazione mostra la serie dopo due giorni interi. Senza
+statistiche (per esempio un sensore del totale senza `state_class`, o escluso dal recorder) il chip non
+compare.
 
 ## In automazioni, tag NFC e comandi vocali
 
@@ -222,10 +275,26 @@ Questa card è un aiuto per tenere traccia, non un dispositivo medico. Chiedi al
 giusta per te, soprattutto in caso di problemi cardiaci o renali. Health Connect e gli altri nomi di prodotto
 appartengono ai rispettivi proprietari; questo progetto non è affiliato con loro.
 
+## Aggiornare dalla 1.x
+
+- L'aspetto predefinito ora è la figura: aggiungi `layout: classic` per tenere il bicchiere della versione 1.
+- I pulsanti rapidi predefiniti sono cambiati (sorso 150 mL, bicchiere 250 mL, borraccia 500 mL, bottiglia
+  750 mL). I pulsanti già impostati nella tua configurazione non cambiano.
+- Gli helper, i loro entity id, i campi dello script e l'automazione sono gli stessi. Uno script creato dalla
+  1.0.0 viene riparato in automatico la prima volta che un amministratore usa la card o ne apre l'editor (viene
+  riscritta solo la sua `sequence`, vedi il changelog); uno script tenuto in YAML va aggiornato a mano da
+  [`examples/packages/hydration.yaml`](examples/packages/hydration.yaml).
+
 ## Riferimenti
 
 1. EFSA Panel on Dietetic Products, Nutrition and Allergies (NDA). *Scientific Opinion on Dietary reference
    values for water.* EFSA Journal, 2010; 8(3):1459. [doi:10.2903/j.efsa.2010.1459](https://doi.org/10.2903/j.efsa.2010.1459)
+2. EFSA. *EFSA sets European dietary reference values for water intake* (comunicato stampa, 26 marzo 2010).
+   [efsa.europa.eu](https://www.efsa.europa.eu/en/press/news/nda100326)
+3. Oelke M, et al. *A practical approach to the management of nocturia.* 2017.
+   [PubMed 28984060](https://pubmed.ncbi.nlm.nih.gov/28984060/)
+4. British Association of Urological Surgeons (BAUS). Informazioni per i pazienti sulla poliuria notturna.
+   [baus.org.uk](https://www.baus.org.uk/)
 
 ## Licenza
 
