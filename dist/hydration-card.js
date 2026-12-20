@@ -135,6 +135,7 @@ const HYC_I18N = {
     ed_hp_fail: "Could not create every helper: {error}",
     ed_hp_admin: "Only an administrator can create the helpers.",
     ed_hp_custom: "Custom script: the card does not create helpers.",
+    ed_hp_repaired: "The script \"Hydration log water\" was updated: undo works again.",
     ed_src_done: "The total of the day now adds {source}.",
     ed_src_none: "The total of the day now counts only the water added here.",
     ed_src_fail: "Could not update the total of the day: {error}"
@@ -194,6 +195,7 @@ const HYC_I18N = {
     ed_hp_fail: "Non \u00e8 stato possibile creare tutti gli helper: {error}",
     ed_hp_admin: "Solo un amministratore pu\u00f2 creare gli helper.",
     ed_hp_custom: "Script personalizzato: la card non crea helper.",
+    ed_hp_repaired: "Lo script \"Hydration log water\" \u00e8 stato aggiornato: Annulla funziona di nuovo.",
     ed_src_done: "Il totale del giorno ora somma {source}.",
     ed_src_none: "Il totale del giorno ora conta solo l'acqua aggiunta qui.",
     ed_src_fail: "Impossibile aggiornare il totale del giorno: {error}"
@@ -435,16 +437,19 @@ function hycScriptConfig(logged, last) {
         selector: { boolean: {} }
       }
     },
+    /* Three variables steps: a step never reads a variable of the same step,
+       so the script works even when the keys are saved in another order
+       (some tools write them in alphabetical order). */
     sequence: [
       {
         variables: {
           current: "{{ states('" + logged + "') | float(0) }}",
           last: "{{ states('" + last + "') | float(0) }}",
-          undo_last: "{{ undo | default(false) | bool(false) }}",
-          change: "{{ (0 - last) if undo_last else (amount | default(0) | float(0)) }}",
-          total: "{{ [0, [" + HYC_MAX_DAY + ", current + change] | min] | max }}"
+          undo_last: "{{ undo | default(false) | bool(false) }}"
         }
       },
+      { variables: { change: "{{ (0 - last) if undo_last else (amount | default(0) | float(0)) }}" } },
+      { variables: { total: "{{ [0, [" + HYC_MAX_DAY + ", current + change] | min] | max }}" } },
       { action: "input_number.set_value", target: { entity_id: logged }, data: { value: "{{ total }}" } },
       {
         action: "input_number.set_value",
@@ -453,6 +458,83 @@ function hycScriptConfig(logged, last) {
       }
     ]
   };
+}
+
+/* Variables read by a Jinja template: identifiers outside strings that are not
+   filters, tests, functions, attributes or keywords. */
+const HYC_JINJA_WORDS = ["if", "else", "elif", "and", "or", "not", "in", "is", "none", "None", "true", "false",
+  "True", "False", "set", "endif", "for", "endfor"];
+function hycTemplateNames(tpl) {
+  const s = String(tpl == null ? "" : tpl).replace(/'[^']*'|"[^"]*"/g, "''");
+  const out = [];
+  const re = /[A-Za-z_]\w*/g;
+  let m;
+  while ((m = re.exec(s))) {
+    const before = s.slice(0, m.index).replace(/\s+$/, "");
+    const prev = before.slice(-1);
+    const after = s.slice(m.index + m[0].length).replace(/^\s+/, "");
+    if (prev === "|" || prev === "." || /\bis$/.test(before) || after[0] === "(") continue;
+    if (/\d/.test(s[m.index - 1] || "")) continue;
+    if (HYC_JINJA_WORDS.indexOf(m[0]) >= 0 || out.indexOf(m[0]) >= 0) continue;
+    out.push(m[0]);
+  }
+  return out;
+}
+
+/* Variables steps of a sequence that read a variable defined in the same step
+   (they work only if the order of the keys is kept): "change <- last". */
+function hycSelfRefs(sequence) {
+  const out = [];
+  for (const step of sequence || []) {
+    const v = step && step.variables;
+    if (!v || typeof v !== "object") continue;
+    const keys = Object.keys(v);
+    for (const k of keys) {
+      for (const n of hycTemplateNames(v[k])) if (n !== k && keys.indexOf(n) >= 0) out.push(k + " <- " + n);
+    }
+  }
+  return out;
+}
+
+/* A script created by an earlier version of the card, with one variables step
+   that breaks when its keys are reordered. */
+function hycScriptNeedsRepair(cfg) {
+  return !!(cfg && typeof cfg === "object" && /^Created by the Hydration Card/.test(String(cfg.description || "")) &&
+    Array.isArray(cfg.sequence) && hycSelfRefs(cfg.sequence).length > 0);
+}
+
+/* Rewrites the sequence of the card's own script when it needs it, keeping the
+   rest of its configuration and the helpers it points to. "repaired", "ok" or
+   "skipped" (not readable: a YAML script, no permission, another script). */
+async function hycRepairScript(hass, scriptId) {
+  if (!hass || !hass.callApi || !scriptId) return "skipped";
+  const obj = String(scriptId).split(".")[1];
+  let cfg;
+  try {
+    cfg = await hass.callApi("GET", "config/script/config/" + obj);
+  } catch (e) {
+    return "skipped";
+  }
+  if (!hycScriptNeedsRepair(cfg)) return "ok";
+  const ids = cfg.sequence.filter((s) => s && (s.action || s.service) === "input_number.set_value")
+    .map((s) => s.target && s.target.entity_id);
+  if (ids.length !== 2 || ids.some((id) => typeof id !== "string")) return "skipped";
+  const fresh = hycScriptConfig(ids[0], ids[1]);
+  await hass.callApi("POST", "config/script/config/" + obj, Object.assign({}, cfg, { sequence: fresh.sequence }));
+  return "repaired";
+}
+
+/* One check per script and page. */
+const HYC_REPAIR = {};
+function hycRepairOnce(hass, scriptId) {
+  if (!HYC_REPAIR[scriptId]) {
+    HYC_REPAIR[scriptId] = hycRepairScript(hass, scriptId).catch((e) => {
+      delete HYC_REPAIR[scriptId];
+      console.warn("HYDRATION-CARD: could not update the script", e);
+      return "skipped";
+    });
+  }
+  return HYC_REPAIR[scriptId];
 }
 
 /* Automation that starts the count again at midnight, and at startup when
@@ -954,6 +1036,8 @@ class HydrationCard extends HTMLElement {
     }
     const id = r.script;
     const obj = id.split(".")[1];
+    /* a script of an earlier version is repaired before its first use */
+    if (this._h.user && this._h.user.is_admin && this._h.states && this._h.states[id]) await hycRepairOnce(this._h, id);
     const ok = await hycWaitFor(() => {
       const hh = this._h;
       if (!hh) return false;
@@ -1146,6 +1230,14 @@ class HydrationCardEditor extends HTMLElement {
     this._form.schema = hycEditorSchema(lang);
     this._form.data = data;
     this._renderHelpersPanel();
+    if (this._hass.user && this._hass.user.is_admin && st[r.script] && !this._repairAsked) {
+      this._repairAsked = true;
+      const done = await hycRepairOnce(this._hass, r.script);
+      if (done === "repaired" && !this._hpMsg) {
+        this._hpMsg = { text: hycT(lang, "ed_hp_repaired"), err: false };
+        this._renderHelpersPanel();
+      }
+    }
   }
 
   _changed(value) {

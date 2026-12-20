@@ -70,12 +70,16 @@ script:
         default: false
         selector:
           boolean: {}
+    # Three variables steps: a step never reads a variable of the same step, so the
+    # script keeps working if a tool saves the keys in another order.
     sequence:
       - variables:
           current: "{{ states('input_number.hydration_logged_today') | float(0) }}"
           last: "{{ states('input_number.hydration_last_amount') | float(0) }}"
           undo_last: "{{ undo | default(false) | bool(false) }}"
+      - variables:
           change: "{{ (0 - last) if undo_last else (amount | default(0) | float(0)) }}"
+      - variables:
           total: "{{ [0, [10000, current + change] | min] | max }}"
       - action: input_number.set_value
         target:

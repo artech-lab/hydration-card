@@ -64,8 +64,12 @@ window.makeHA = function (lang, opts) {
         throw new Error("unexpected " + msg.type);
       },
       callApi: async (method, path, data) => {
-        log.api.push({ path, data });
+        log.api.push({ method, path, data });
         await new Promise((r) => setTimeout(r, 2));
+        if (method === "GET") {
+          if (path.indexOf("config/script/config/") === 0 && ha.scriptConfig) return JSON.parse(JSON.stringify(ha.scriptConfig));
+          throw { status_code: 404, body: { message: "not found" } };
+        }
         if (path.indexOf("config/script/config/") === 0) {
           const obj = path.split("/").pop();
           later(() => { set("script." + obj, "off", { friendly_name: data.alias }); services.script[obj] = {}; });
@@ -164,20 +168,24 @@ console.log("ok - zero configuration before the setup");
 // 2. the first water added by an administrator creates the helpers, then calls the script
 await page.evaluate(() => window.card.shadowRoot.querySelector('.pb[data-ml="250"]').click());
 await page.waitForFunction(() => window.HA.log.services.length === 1, null, { timeout: 15000 });
+await page.waitForFunction(() => window.card.shadowRoot.getElementById("toast").textContent !== "");
 const r2 = await page.evaluate(() => ({ log: window.HA.log, note: window.card.shadowRoot.getElementById("note"),
   toast: window.card.shadowRoot.getElementById("toast").textContent }));
 assert.deepEqual(r2.log.services, [["script", "hydration_log_water", { amount: 250 }]]);
 assert.equal(r2.toast, "+250 mL");
 assert.equal(r2.log.ws.filter((m) => m.type === "input_number/create").length, 2);
-assert.deepEqual(r2.log.api.map((c) => c.path.split("/").slice(0, 3).join("/")),
+const posts2 = r2.log.api.filter((c) => c.method === "POST");
+assert.deepEqual(posts2.map((c) => c.path.split("/").slice(0, 3).join("/")),
   ["config/config_entries/flow", "config/config_entries/flow", "config/config_entries/flow", "config/script/config", "config/automation/config"]);
-assert.match(r2.log.api[2].data.state, /sensor\.phone_daily_hydration/, "the total adds the sensor of the app");
+assert.match(posts2[2].data.state, /sensor\.phone_daily_hydration/, "the total adds the sensor of the app");
 assert.equal(await hidden("#note"), true, "the setup note is gone");
 // a second tap uses the helpers already there
 await page.evaluate(() => window.card.shadowRoot.querySelector('.pb[data-ml="500"]').click());
 await page.waitForFunction(() => window.HA.log.services.length === 2);
-assert.equal(await page.evaluate(() => window.HA.log.api.length), 5, "nothing created twice");
+assert.equal(await page.evaluate(() => window.HA.log.api.filter((c) => c.method === "POST").length), 5, "nothing created twice");
+assert.equal(await page.evaluate(() => window.HA.log.api.filter((c) => c.method === "GET").length), 1, "the script is checked once per page");
 console.log("ok - helpers created on the first water added");
+
 
 // 3. a user who is not an administrator, before the setup: a note, nothing created
 await page.evaluate(() => { window.makeHA("it", { admin: false }); window.mount({}); });
@@ -282,8 +290,9 @@ await page.evaluate(() => {
 await page.waitForFunction(() => /now adds/.test(window.editor.querySelector(".hyc-hp-s").textContent), null, { timeout: 5000 });
 const r6 = await page.evaluate(() => window.HA.log);
 assert.deepEqual(r6.configs, [{ type: "custom:hydration-card", source_entity: "sensor.water_meter" }]);
-assert.equal(r6.api[0].data.handler, "entry_total");
-assert.match(r6.api[1].data.state, /sensor\.water_meter/);
+const posts6 = r6.api.filter((c) => c.method === "POST");
+assert.equal(posts6[0].data.handler, "entry_total");
+assert.match(posts6[1].data.state, /sensor\.water_meter/);
 assert.equal((await hp(".hyc-hp-s")).text, "The total of the day now adds Water meter.");
 // not an administrator: no button
 await page.evaluate(() => { window.makeHA("it", { admin: false }); window.mountEditor({ type: "custom:hydration-card" }); });
@@ -291,6 +300,36 @@ await page.waitForFunction(() => window.editor.querySelector(".hyc-hp button"), 
 assert.equal((await hp(".hyc-hp button")).hidden, true);
 assert.equal((await hp(".hyc-hp-s")).text, "Solo un amministratore può creare gli helper.");
 console.log("ok - editor");
+
+// 7. a script of 1.0.0 (one variables step, keys reordered) is repaired before its first use
+// (a fresh page: the check runs once per page)
+await page.goto("about:blank");
+await page.setContent(STUBS);
+await page.addScriptTag({ path: CARD });
+await page.evaluate(() => {
+  const ha = window.makeHA("en", { admin: true });
+  ha.helpers(1250, 500, 250);
+  ha.scriptConfig = { alias: "Hydration log water", description: "Created by the Hydration Card. Old.", mode: "queued", sequence: [
+    { variables: { change: "{{ (0 - last) if undo_last else (amount | default(0) | float(0)) }}",
+      current: "{{ states('input_number.hydration_logged_today') | float(0) }}",
+      last: "{{ states('input_number.hydration_last_amount') | float(0) }}",
+      total: "{{ [0, [10000, current + change] | min] | max }}", undo_last: "{{ undo | default(false) | bool(false) }}" } },
+    { action: "input_number.set_value", target: { entity_id: "input_number.hydration_logged_today" }, data: { value: "{{ total }}" } },
+    { action: "input_number.set_value", target: { entity_id: "input_number.hydration_last_amount" }, data: { value: "x" } }] };
+  window.mount({});
+});
+await settle();
+await page.evaluate(() => window.card.shadowRoot.getElementById("ubtn").click());
+await page.waitForFunction(() => window.HA.log.services.length === 1);
+const r2b = await page.evaluate(() => window.HA.log.api);
+assert.deepEqual(r2b.map((c) => c.method + " " + c.path), ["GET config/script/config/hydration_log_water", "POST config/script/config/hydration_log_water"]);
+assert.equal(r2b[1].data.alias, "Hydration log water");
+assert.deepEqual(r2b[1].data.sequence.slice(0, 3).map((x) => Object.keys(x.variables)), [["current", "last", "undo_last"], ["change"], ["total"]]);
+// an administrator who opens the editor afterwards is told
+await page.evaluate(() => window.mountEditor({ type: "custom:hydration-card" }));
+await page.waitForFunction(() => /was updated/.test((window.editor.querySelector(".hyc-hp-s") || {}).textContent || ""), null, { timeout: 5000 });
+assert.equal(await page.evaluate(() => window.HA.log.api.filter((c) => c.method === "GET").length), 1, "checked once per page");
+console.log("ok - a script of 1.0.0 is repaired");
 
 assert.deepEqual(errors, [], "no page errors");
 await browser.close();

@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Undo** did nothing when the script had been saved with its keys in alphabetical order (as some tools,
+  such as the Home Assistant MCP server, do): the script now uses three consecutive `variables` steps, so a
+  step never reads a variable of the same step. A script created by an earlier version of the card is
+  repaired automatically the first time an administrator uses the card or opens its editor (only its
+  `sequence` is rewritten); scripts kept in YAML have to be updated by hand from
+  `examples/packages/hydration.yaml`.
+
 ## [1.0.0] - 2026-11-29
 
 First public release.

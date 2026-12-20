@@ -25,7 +25,7 @@ vm.runInContext(
   " hycLang, hycLocale, hycT, hycEsc, hycNumber, hycLitres, hycAmount, hycFactor, hycStateMl, hycMessageKey," +
   " hycSlug, hycHelperId, hycFind, hycDiscoverSource, hycResolve, hycSetupState, hycTotalTemplate," +
   " hycScriptConfig, hycAutomationConfig, hycCreateHelpers, hycUpdateSource, hycPresets, hycEditorSchema," +
-  " hycLabel, hycCleanConfig, hycGlassSvg };",
+  " hycLabel, hycCleanConfig, hycGlassSvg, hycTemplateNames, hycSelfRefs, hycScriptNeedsRepair, hycRepairScript };",
   ctx
 );
 const api = ctx.__api;
@@ -230,13 +230,48 @@ test("script that adds water: the arithmetic stays in Home Assistant", () => {
   assert.deepEqual([s.mode, s.max], ["queued", 10]);
   assert.deepEqual(Object.keys(s.fields), ["amount", "undo"]);
   assert.deepEqual(s.fields.amount.selector.number, { min: -5000, max: 5000, step: 10, unit_of_measurement: "mL", mode: "box" });
-  const v = s.sequence[0].variables;
+  assert.deepEqual(s.sequence.slice(0, 3).map((x) => Object.keys(x.variables)), [["current", "last", "undo_last"], ["change"], ["total"]]);
+  const v = Object.assign({}, ...s.sequence.slice(0, 3).map((x) => x.variables));
   assert.equal(v.current, "{{ states('" + LOGGED + "') | float(0) }}");
   assert.equal(v.change, "{{ (0 - last) if undo_last else (amount | default(0) | float(0)) }}");
   assert.equal(v.total, "{{ [0, [10000, current + change] | min] | max }}");
-  assert.deepEqual(s.sequence[1], { action: "input_number.set_value", target: { entity_id: LOGGED }, data: { value: "{{ total }}" } });
-  assert.deepEqual(s.sequence[2].target, { entity_id: LAST });
-  assert.equal(s.sequence[2].data.value, "{{ 0 if undo_last else ([5000, change] | min if change > 0 else last) }}");
+  assert.deepEqual(s.sequence[3], { action: "input_number.set_value", target: { entity_id: LOGGED }, data: { value: "{{ total }}" } });
+  assert.deepEqual(s.sequence[4].target, { entity_id: LAST });
+  assert.equal(s.sequence[4].data.value, "{{ 0 if undo_last else ([5000, change] | min if change > 0 else last) }}");
+});
+
+test("no variables step of the script reads a variable of the same step", () => {
+  const s = plain(api.hycScriptConfig(LOGGED, LAST));
+  assert.deepEqual(plain(api.hycSelfRefs(s.sequence)), []);
+  /* the keys in alphabetical order, as some tools save them, still work */
+  const sorted = s.sequence.map((x) => x.variables
+    ? { variables: Object.fromEntries(Object.entries(x.variables).sort((a, b) => a[0].localeCompare(b[0]))) } : x);
+  assert.deepEqual(plain(api.hycSelfRefs(sorted)), []);
+  /* the single step of 1.0.0 is detected */
+  const old = [{ variables: Object.assign({}, ...s.sequence.slice(0, 3).map((x) => x.variables)) }];
+  assert.deepEqual(plain(api.hycSelfRefs(old)), ["change <- last", "change <- undo_last", "total <- current", "total <- change"]);
+  assert.deepEqual(plain(api.hycTemplateNames("{{ (states('a.b') | float(0)) if x is defined else y.z | default(w) }}")), ["x", "y", "w"]);
+});
+
+test("a script of 1.0.0 is repaired once, keeping its helpers and its other options", async () => {
+  const s = plain(api.hycScriptConfig(LOGGED + "_2", LAST));
+  const old = Object.assign({}, s, { alias: "My water", sequence: [{ variables: Object.assign({}, ...s.sequence.slice(0, 3).map((x) => x.variables)) }]
+    .concat(s.sequence.slice(3)) });
+  const log = [];
+  const hass = (cfg) => ({ callApi: async (method, path, data) => { log.push([method, path, data]); if (method === "GET") return cfg; return {}; } });
+  assert.equal(api.hycScriptNeedsRepair(old), true);
+  assert.equal(api.hycScriptNeedsRepair(s), false);
+  assert.equal(api.hycScriptNeedsRepair(Object.assign({}, old, { description: "Mine" })), false, "only the card's own script");
+  assert.equal(await api.hycRepairScript(hass(old), SCRIPT), "repaired");
+  assert.deepEqual(plain(log[0].slice(0, 2)), ["GET", "config/script/config/hydration_log_water"]);
+  assert.equal(log[1][0], "POST");
+  assert.equal(log[1][1], "config/script/config/hydration_log_water");
+  assert.deepEqual(plain(log[1][2]), Object.assign({}, s, { alias: "My water" }));
+  log.length = 0;
+  assert.equal(await api.hycRepairScript(hass(s), SCRIPT), "ok");
+  assert.equal(log.length, 1, "nothing written");
+  const fail = { callApi: async () => { throw new Error("404"); } };
+  assert.equal(await api.hycRepairScript(fail, SCRIPT), "skipped", "a YAML script cannot be read");
 });
 
 test("automation that starts again at midnight, also after a missed midnight", () => {
@@ -401,8 +436,12 @@ test("the YAML package matches what the card creates", () => {
   assert.ok(pkg.includes(api.hycTotalTemplate(null, LOGGED)), "total without the app");
   assert.ok(pkg.includes("\n  " + api.hycSlug(H_.script.name) + ":\n    alias: " + H_.script.name + "\n"));
   const s = api.hycScriptConfig(LOGGED, LAST);
-  for (const v of Object.values(s.sequence[0].variables)) assert.ok(pkg.includes(v), v);
-  assert.ok(pkg.includes(s.sequence[2].data.value));
+  for (const step of s.sequence.slice(0, 3)) {
+    const keys = Object.keys(step.variables);
+    const block = "      - variables:\n" + keys.map((k) => "          " + k + ": \"" + step.variables[k] + "\"\n").join("");
+    assert.ok(pkg.includes(block), "variables step " + keys.join(", "));
+  }
+  assert.ok(pkg.includes(s.sequence[4].data.value));
   const a = api.hycAutomationConfig(SCRIPT, LOGGED, LAST);
   assert.ok(pkg.includes("alias: " + a.alias));
   assert.ok(pkg.includes(a.condition[0].value_template.replace(/"/g, '\\"')));
