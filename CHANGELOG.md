@@ -18,7 +18,7 @@ All notable changes to this project are documented here. The format follows
 - **Drinking schedule** (`wake_time`, `bed_time`, or `wake_entity` / `bed_entity` from an `input_datetime` or a
   timestamp sensor): a glass within 30 minutes of waking up, then the rest of the goal spread evenly until 2 h
   before bed. The card says whether you are ahead, on track or behind, with a message for each case and
-  "N glasses to go"; `show_schedule_note` shows the rule. Sources in the README (*When to drink*).
+  "N glasses to go"; `show_schedule_note` shows the rule. Details in the README (*When to drink*).
 - **Streak** (`show_streak`): days in a row with the goal reached, read from the recorder statistics of the
   total of the day (once an hour, nothing stored in the browser).
 - **Tap on the figure** (or on a zone) adds the main amount (`primary_preset`, the highlighted button); press

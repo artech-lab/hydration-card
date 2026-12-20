@@ -174,12 +174,12 @@ fabbisogno cresce con il caldo, l'attività fisica, la gravidanza e l'allattamen
 
 ### Quando bere
 
-Nessun ente sanitario fissa un orario per bere: il programma della card è una regola pratica derivata da
-queste fonti, non una prescrizione medica.
+Nessun ente sanitario fissa un orario per bere: il programma della card è una regola pratica, non una
+prescrizione medica. Solo la quantità giornaliera viene da una fonte di riferimento.
 
 - **Quanto**: l'obiettivo giornaliero (`target`), in linea con i valori di riferimento dell'EFSA [1][2].
-- **Fino a quando**: si smette di bere 2 h prima di dormire. Ridurre i liquidi nelle ore prima del sonno è il
-  primo consiglio per chi si sveglia di notte per urinare (nicturia) [3][4].
+- **Fino a quando**: si smette di bere 2 h prima di dormire, perché l'acqua della giornata non ti svegli di
+  notte.
 - **Come**: un bicchiere (`glass_size`) entro 30 minuti dalla sveglia, poi il resto dell'obiettivo distribuito
   in modo uniforme fino allo stop. Con 07:00–23:00 e un obiettivo di 2,5 L: 0,75 L entro le 10:30, 1,50 L
   entro le 15:00, 2,50 L entro le 21:00.
@@ -289,12 +289,8 @@ appartengono ai rispettivi proprietari; questo progetto non è affiliato con lor
 
 1. EFSA Panel on Dietetic Products, Nutrition and Allergies (NDA). *Scientific Opinion on Dietary reference
    values for water.* EFSA Journal, 2010; 8(3):1459. [doi:10.2903/j.efsa.2010.1459](https://doi.org/10.2903/j.efsa.2010.1459)
-2. EFSA. *EFSA sets European dietary reference values for water intake* (comunicato stampa, 26 marzo 2010).
+2. EFSA. *EFSA sets European dietary reference values for nutrient intakes* (comunicato stampa, 26 marzo 2010).
    [efsa.europa.eu](https://www.efsa.europa.eu/en/press/news/nda100326)
-3. Oelke M, et al. *A practical approach to the management of nocturia.* 2017.
-   [PubMed 28984060](https://pubmed.ncbi.nlm.nih.gov/28984060/)
-4. British Association of Urological Surgeons (BAUS). Informazioni per i pazienti sulla poliuria notturna.
-   [baus.org.uk](https://www.baus.org.uk/)
 
 ## Licenza
 

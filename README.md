@@ -169,12 +169,11 @@ pregnancy and breastfeeding: set your own goal with `target`.
 
 ### When to drink
 
-No health authority sets a timetable for drinking: the schedule of the card is a practical rule derived from
-these sources, not a medical prescription.
+No health authority sets a timetable for drinking: the schedule of the card is a practical rule, not a medical
+prescription. Only the daily amount comes from a reference source.
 
 - **How much**: the daily goal (`target`), in line with the EFSA reference values [1][2].
-- **Until when**: drinking stops 2 h before bed. Reducing fluids in the hours before sleep is the first advice
-  for waking up at night to pass urine (nocturia) [3][4].
+- **Until when**: drinking stops 2 h before bed, so that the water of the day does not wake you up at night.
 - **How**: a glass (`glass_size`) within 30 minutes of waking up, then the rest of the goal spread evenly
   until the stop. With 07:00–23:00 and a goal of 2.5 L: 0.75 L by 10:30, 1.50 L by 15:00, 2.50 L by 21:00.
 
@@ -280,12 +279,8 @@ owners; this project is not affiliated with them.
 
 1. EFSA Panel on Dietetic Products, Nutrition and Allergies (NDA). *Scientific Opinion on Dietary reference
    values for water.* EFSA Journal, 2010; 8(3):1459. [doi:10.2903/j.efsa.2010.1459](https://doi.org/10.2903/j.efsa.2010.1459)
-2. EFSA. *EFSA sets European dietary reference values for water intake* (press release, 26 March 2010).
+2. EFSA. *EFSA sets European dietary reference values for nutrient intakes* (press release, 26 March 2010).
    [efsa.europa.eu](https://www.efsa.europa.eu/en/press/news/nda100326)
-3. Oelke M, et al. *A practical approach to the management of nocturia.* 2017.
-   [PubMed 28984060](https://pubmed.ncbi.nlm.nih.gov/28984060/)
-4. British Association of Urological Surgeons (BAUS). Patient information on nocturnal polyuria.
-   [baus.org.uk](https://www.baus.org.uk/)
 
 ## License
 
