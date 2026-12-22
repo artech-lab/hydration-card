@@ -33,7 +33,7 @@
  * invisible or special-whitespace characters stay \u escapes with a comment.
  */
 
-const HYC_VERSION = "2.0.0";
+const HYC_VERSION = "2.1.0";
 const HYC_TAG = "hydration-card";
 const HYC_EDITOR_TAG = HYC_TAG + "-editor";
 const HYC_REPO_URL = "https://github.com/artech-lab/hydration-card";

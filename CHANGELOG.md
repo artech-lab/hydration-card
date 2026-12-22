@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-22
+
 ### Changed
 
 - Taps answer at once: the total, the figure, the toast and the undo button change as soon as you tap, with
@@ -88,6 +90,7 @@ First public release.
 - English and Italian, numbers in the format of the Home Assistant profile; visual editor for every option.
 - YAML package `examples/packages/hydration.yaml` with the same helpers.
 
-[Unreleased]: https://github.com/artech-lab/hydration-card/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/artech-lab/hydration-card/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/artech-lab/hydration-card/releases/tag/v2.1.0
 [2.0.0]: https://github.com/artech-lab/hydration-card/releases/tag/v2.0.0
 [1.0.0]: https://github.com/artech-lab/hydration-card/releases/tag/v1.0.0
