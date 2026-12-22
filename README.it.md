@@ -86,7 +86,10 @@ Tocca un pulsante rapido (o la figura, per la quantità evidenziata) per aggiung
 per toglierla. Tocca il totale, o tieni premuta la figura, per aprire la cronologia del totale del giorno.
 Nell'aspetto classico tocca il bicchiere o i valori. La prima volta un amministratore deve aggiungere acqua una
 volta: la card mostra "Creazione degli helper in Home Assistant..." per qualche secondo e poi funziona per
-tutti.
+tutti. I tocchi rispondono subito e non vanno mai persi: il totale cambia appena tocchi, ogni tocco viene inviato
+in ordine, anche mentre Home Assistant sta ancora rispondendo al precedente, e senza connessione la card
+aspetta che torni. Se Home Assistant non risponde entro 15 secondi la card lo segnala: controlla il totale
+prima di toccare di nuovo.
 
 ## Come funziona
 
@@ -235,9 +238,13 @@ che un amministratore aggiunge acqua.
 ## Lingue
 
 Italiano e inglese, per la card e per l'editor visuale. La lingua segue il profilo di Home Assistant; le altre
-lingue usano l'inglese. Nuove lingue sono benvenute: aggiungi un dizionario a `HYC_I18N` con le stesse chiavi
-e gli stessi segnaposto di `en`. Il file della card è in UTF-8, quindi scrivi i testi normalmente, con accenti e
-lettere speciali (`"Oltre metà"`, `"Größe"`), senza escape `\uXXXX`.
+lingue usano l'inglese. Nuove lingue sono benvenute: copia il blocco `en` di `HYC_I18N` in
+[`dist/hydration-card.js`](dist/hydration-card.js), traduci le stringhe e apri una pull request. Nient'altro nel
+file dipende dalla lingua, e i test unitari controllano che ci siano tutte le chiavi e i segnaposto
+(`{amount}`). Il file della card è in UTF-8, quindi scrivi i testi normalmente, con accenti e lettere speciali
+(`"Oltre metà"`, `"Größe"`), senza escape `\uXXXX`. Le prime due chiavi, `find_source` e `find_daily`, non
+vengono mostrate: sono le parole (separate da virgole) che riconoscono il sensore di idratazione dell'app del
+telefono quando ha un nome nella tua lingua, per esempio `"idratazione, acqua bevuta"`.
 
 ## Risoluzione dei problemi
 

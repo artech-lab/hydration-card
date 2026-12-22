@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Taps answer at once: the total, the figure, the toast and the undo button change as soon as you tap, with
+  the values the script is going to write, and follow Home Assistant as soon as it answers (a failed tap is
+  taken back). Undo is ready right after an addition, without waiting for Home Assistant.
+- Without a connection to Home Assistant (for example right after the phone wakes up) a tap waits up to
+  15 seconds for the connection to come back instead of failing, and says so.
+- No more tap delay or double-tap zoom on the buttons and the figure on phones.
+- Adding a language is now a single copied block of `HYC_I18N`: the words that recognise the hydration sensor
+  of the phone app moved into the dictionary (`find_source`, `find_daily`) and are read from every language.
+  The READMEs explain how to contribute a translation.
+
+### Fixed
+
+- The buttons that add water (and the tap on the figure) no longer ignore a tap made while the previous one is
+  still being added: taps are queued and sent one at a time, in order, so a quick double tap adds twice and
+  undo always removes the last amount tapped before it.
+- A call that never gets an answer (for example a connection lost while the phone was asleep) no longer blocks
+  every button until the page is reloaded: after 15 seconds the card shows "Home Assistant did not answer" and
+  the buttons work again.
+
 ## [2.0.0] - 2026-12-20
 
 ### Added

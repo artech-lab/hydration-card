@@ -439,6 +439,66 @@ await page.waitForTimeout(650);
 await page.evaluate(() => { const f = window.card.shadowRoot.getElementById("fig"); f.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); f.click(); });
 await settle();
 assert.deepEqual(await page.evaluate(() => [window.HA.log.more.length, window.HA.log.services.length]), [2, 4]);
+// quick taps while Home Assistant is slow: none is lost, one call at a time, in order
+const quick = await page.evaluate(async () => {
+  const h = window.card._h;
+  const orig = h.callService;
+  let running = 0;
+  let most = 0;
+  h.callService = async (...args) => {
+    running += 1;
+    most = Math.max(most, running);
+    await new Promise((r) => setTimeout(r, 80));
+    await orig(...args);
+    running -= 1;
+  };
+  const r = window.card.shadowRoot;
+  r.querySelector('.bp[data-ml="250"]').click();
+  r.querySelector('.bp[data-ml="250"]').click();
+  r.getElementById("fig").click();
+  r.getElementById("ubtn").click();
+  const end = Date.now() + 3000;
+  while (window.HA.log.services.length < 8 && Date.now() < end) await new Promise((res) => setTimeout(res, 20));
+  h.callService = orig;
+  return { most, calls: window.HA.log.services.slice(4).map((s) => s[2]) };
+});
+assert.deepEqual(quick, { most: 1, calls: [{ amount: 250 }, { amount: 250 }, { amount: 250 }, { undo: true }] });
+// a tap is shown before Home Assistant answers, then the states take over
+const instant = await page.evaluate(async () => {
+  const h = window.card._h;
+  const orig = h.callService;
+  let release;
+  h.callService = (...args) => new Promise((r) => { release = () => orig(...args).then(r); });
+  const r = window.card.shadowRoot;
+  const before = r.getElementById("v").textContent;
+  r.querySelector('.bp[data-ml="500"]').click();
+  const during = r.getElementById("v").textContent;
+  const undoOn = !r.getElementById("ubtn").disabled;
+  await new Promise((res) => setTimeout(res, 30));
+  release();
+  h.callService = orig;
+  return { before, during, undoOn };
+});
+assert.notEqual(instant.during, instant.before, "the total changes at the tap");
+assert.ok(instant.undoOn, "undo is ready at once");
+// without a connection the tap waits, then gives up and shows the real total again
+const offline = await page.evaluate(async () => {
+  const h = window.card._h;
+  const r = window.card.shadowRoot;
+  await new Promise((res) => setTimeout(res, 3200));
+  const real = r.getElementById("v").textContent;
+  const n = window.HA.log.services.length;
+  h.connected = false;
+  r.querySelector('.bp[data-ml="250"]').click();
+  await new Promise((res) => setTimeout(res, 50));
+  const note = r.getElementById("note").textContent;
+  h.connected = true;
+  const end = Date.now() + 2000;
+  while (window.HA.log.services.length === n && Date.now() < end) await new Promise((res) => setTimeout(res, 20));
+  return { real, note, sent: window.HA.log.services.length - n };
+});
+assert.equal(offline.note, "Waiting for the connection to Home Assistant...");
+assert.equal(offline.sent, 1, "sent once the connection is back");
 // keyboard: the figure and the total are real buttons
 assert.deepEqual(await page.evaluate(() => [...window.card.shadowRoot.querySelectorAll("button")].slice(0, 2).map((b) => b.id)), ["fig", "valbox"]);
 console.log("ok - body layout: tap, hold, buttons and undo");

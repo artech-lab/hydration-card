@@ -18,7 +18,8 @@ const ctx = {
   navigator: { language: "en-US" },
   document: {},
   Intl,
-  setTimeout
+  setTimeout,
+  clearTimeout
 };
 vm.createContext(ctx);
 vm.runInContext(
@@ -29,7 +30,8 @@ vm.runInContext(
   " hycLang, hycLocale, hycT, hycEsc, hycNumber, hycLitres, hycAmount, hycFactor, hycStateMl, hycMessageKey," +
   " hycSlug, hycHelperId, hycFind, hycDiscoverSource, hycResolve, hycSetupState, hycTotalTemplate," +
   " hycScriptConfig, hycAutomationConfig, hycCreateHelpers, hycUpdateSource, hycPresets, hycEditorSchema," +
-  " hycLabel, hycCleanConfig, hycGlassSvg, hycTemplateNames, hycSelfRefs, hycScriptNeedsRepair, hycRepairScript };",
+  " hycLabel, hycCleanConfig, hycGlassSvg, hycTemplateNames, hycSelfRefs, hycScriptNeedsRepair, hycRepairScript," +
+  " hycQueue, hycWithTimeout, HYC_QUEUE_MAX, hycExpect, hycShown, hycFindWords };",
   ctx
 );
 const api = ctx.__api;
@@ -591,6 +593,60 @@ test("create helpers: existing helpers are reused, nothing is created twice", as
   assert.deepEqual([r.created, r.reused], [0, 5]);
   assert.equal(r.ids.automation, "automation.my_reset");
   assert.equal(hass.log.ws.length + hass.log.api.length, 0);
+});
+
+test("taps are queued in order, never dropped, and a failure does not stop the next", async () => {
+  const q = api.hycQueue(3);
+  const order = [];
+  const job = (name, ms, fail) => () => new Promise((resolve, reject) =>
+    setTimeout(() => { order.push(name); fail ? reject(new Error(name)) : resolve(name); }, ms));
+  const a = q.push(job("a", 20));
+  const b = q.push(job("b", 1, true));
+  const c = q.push(job("c", 1));
+  assert.equal(q.push(job("d", 1)), null, "a full queue refuses the job");
+  assert.equal(await a, "a");
+  await assert.rejects(b);
+  assert.equal(await c, "c");
+  assert.deepEqual(order, ["a", "b", "c"], "a slow first call keeps the order");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(q.size, 0);
+  assert.notEqual(q.push(job("e", 1)), null, "room again once the jobs are done");
+  assert.ok(api.HYC_QUEUE_MAX >= 5);
+});
+
+test("the words that find the sensor of the app come from every language", () => {
+  for (const lang of Object.keys(api.HYC_I18N)) {
+    for (const k of ["find_source", "find_daily"]) {
+      const words = api.HYC_I18N[lang][k].split(",").map((w) => w.trim());
+      assert.ok(words.length && words.every(Boolean), lang + "." + k + " lists words separated by commas");
+    }
+  }
+  const src = api.hycFindWords("find_source");
+  const daily = api.hycFindWords("find_daily");
+  const any = (list, text) => list.some((re) => re.test(text));
+  assert.ok(any(src, "sensor.phone daily hydration") && any(src, "idratazione giornaliera"));
+  assert.ok(any(daily, "idratazione giornaliera") && any(daily, "daily hydration"), "a word matches the start of a word");
+  assert.ok(!any(daily, "bloggi") && !any(src, "rehydrationx".replace("re", "pre")), "only at the start of a word");
+});
+
+test("a tap is shown at once with the values the script will write", () => {
+  const d = { value: 1000, logged: 500, last: 250 };
+  assert.deepEqual(plain(api.hycExpect(d, { amount: 300 })), { value: 1300, logged: 800, last: 300 });
+  assert.deepEqual(plain(api.hycExpect(d, { undo: true })), { value: 750, logged: 250, last: 0 });
+  assert.deepEqual(plain(api.hycExpect({ value: 9900, logged: 9900, last: 0 }, { amount: 500 })),
+    { value: 10000, logged: 10000, last: 500 }, "capped like the script");
+  assert.deepEqual(plain(api.hycExpect({ value: 750, logged: null, last: null }, { amount: 250 })),
+    { value: 1000, logged: 250, last: 250 }, "before the setup: the sensor of the app plus the water");
+  const two = [{ amount: 250 }, { amount: 250 }, { undo: true }].reduce(api.hycExpect, d);
+  assert.deepEqual(plain(two), { value: 1250, logged: 750, last: 0 });
+  assert.ok(api.hycShown({ value: 1250.4, logged: 750, last: 0 }, two));
+  assert.ok(!api.hycShown({ value: 1000, logged: 500, last: 250 }, two));
+});
+
+test("a call without an answer times out instead of blocking the buttons", async () => {
+  assert.equal(await api.hycWithTimeout(Promise.resolve(7), 50), 7);
+  await assert.rejects(api.hycWithTimeout(new Promise(() => {}), 10), (e) => e.hycTimeout === true);
+  await assert.rejects(api.hycWithTimeout(Promise.reject(new Error("x")), 50), /x/);
 });
 
 test("create helpers: an error keeps what was created, a second run continues", async () => {

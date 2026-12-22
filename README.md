@@ -84,7 +84,10 @@ type: custom:hydration-card
 Tap a quick button (or the figure, for the highlighted amount) to add water and the undo button to take it
 back. Tap the total, or press and hold the figure, to open the history of the total of the day. In the
 classic layout, tap the glass or the values. The first time, an administrator has to add water once: the card shows
-"Creating the helpers in Home Assistant..." for a few seconds and then works for everybody.
+"Creating the helpers in Home Assistant..." for a few seconds and then works for everybody. Taps answer at once
+and are never lost: the total changes as soon as you tap, every tap is sent in order, even while Home Assistant
+is still answering the previous one, and without a connection the card waits for it to come back. If Home
+Assistant does not answer within 15 seconds the card says so: check the total before tapping again.
 
 ## How it works
 
@@ -226,9 +229,13 @@ time an administrator adds water.
 ## Languages
 
 English and Italian, for the card and the visual editor. The language follows the Home Assistant profile;
-any other language falls back to English. Contributions of new languages are welcome: add a dictionary to
-`HYC_I18N` with the same keys and placeholders as `en`. The card file is UTF-8, so write the texts normally,
-with their accents and special letters (`"Oltre metà"`, `"Größe"`), without `\uXXXX` escapes.
+any other language falls back to English. Contributions of new languages are welcome: copy the `en` block of
+`HYC_I18N` in [`dist/hydration-card.js`](dist/hydration-card.js), translate the strings and open a pull request.
+Nothing else in the file depends on the language, and the unit tests check that every key and placeholder
+(`{amount}`) is present. The card file is UTF-8, so write the texts normally, with their accents and special
+letters (`"Oltre metà"`, `"Größe"`), without `\uXXXX` escapes. The first two keys, `find_source` and
+`find_daily`, are not shown: they are the words (separated by commas) that recognise the hydration sensor of
+the phone app when it is named in your language, for example `"idratazione, acqua bevuta"`.
 
 ## Troubleshooting
 

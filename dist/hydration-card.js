@@ -125,15 +125,21 @@ const HYC_LEGACY = { phone_entity: "source_entity" };
    card's helpers, dropped by the editor. */
 const HYC_DROPPED = ["add_script", "undo_script", "last_add_entity"];
 
-/* Words that identify a hydration sensor (entity id, name or translation key,
-   underscores read as spaces), whatever the integration and language. */
-const HYC_WORDS = ["hydration", "idratazione", "water intake", "acqua bevuta"];
-
 /* Volume units and their factor to millilitres (lower case). */
 const HYC_UNITS = { ml: 1, cl: 10, dl: 100, l: 1000, "fl. oz.": 29.5735, "fl oz": 29.5735, oz: 29.5735 };
 
+/* Texts of the card and of the editor, one block per language with the keys
+   and {placeholders} of "en". To add a language, copy the "en" block and
+   translate it: nothing else in the file depends on the language. */
 const HYC_I18N = {
   en: {
+    /* comma-separated words that recognise the hydration sensor of the app in
+       its entity id, name or translation key (words of every language are
+       used, an entity may be named in any of them), and the words of a daily
+       sensor; a word matches the start of a word ("giornalier" matches
+       "giornaliera") */
+    find_source: "hydration, water intake",
+    find_daily: "daily, today",
     title: "Hydration",
     goal: "goal {amount}",
     left: "{amount} to go",
@@ -158,6 +164,9 @@ const HYC_I18N = {
     setup_fail: "Could not create the helpers: {error}",
     no_script: "Script not found: {script}",
     log_fail: "Could not add the water: {error}",
+    no_answer: "Home Assistant did not answer. Check the total before tapping again.",
+    waiting: "Waiting for the connection to Home Assistant...",
+    offline: "No connection to Home Assistant: the water was not added.",
     p1: "Sip",
     p2: "Glass",
     p3: "Bottle",
@@ -234,6 +243,8 @@ const HYC_I18N = {
     ed_src_fail: "Could not update the total of the day: {error}"
   },
   it: {
+    find_source: "idratazione, acqua bevuta",
+    find_daily: "giornalier, oggi",
     title: "Idratazione",
     goal: "obiettivo {amount}",
     left: "ne mancano {amount}",
@@ -258,6 +269,9 @@ const HYC_I18N = {
     setup_fail: "Impossibile creare gli helper: {error}",
     no_script: "Script non trovato: {script}",
     log_fail: "Impossibile aggiungere l'acqua: {error}",
+    no_answer: "Home Assistant non ha risposto. Controlla il totale prima di toccare di nuovo.",
+    waiting: "In attesa della connessione a Home Assistant...",
+    offline: "Nessuna connessione a Home Assistant: l'acqua non è stata aggiunta.",
     p1: "Sorso",
     p2: "Bicchiere",
     p3: "Borraccia",
@@ -670,7 +684,25 @@ function hycFind(hass, key) {
    sensors (such as the total of the card) and hidden entities are skipped;
    diagnostic ones are not, because the companion app marks Health Connect
    sensors as diagnostic. */
+/* The words of a "find_" key of HYC_I18N in every language, as regular
+   expressions that match at the start of a word. */
+function hycFindWords(key) {
+  const out = [];
+  const seen = {};
+  for (const lang of Object.keys(HYC_I18N)) {
+    for (const w of String(HYC_I18N[lang][key] || "").split(",")) {
+      const t = w.trim().toLowerCase();
+      if (!t || seen[t]) continue;
+      seen[t] = true;
+      out.push(new RegExp("(^|[^\\p{L}\\p{N}])" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "u"));
+    }
+  }
+  return out;
+}
+
 function hycDiscoverSource(hass, exclude) {
+  const words = hycFindWords("find_source");
+  const daily = hycFindWords("find_daily");
   const states = (hass && hass.states) || {};
   const ents = (hass && hass.entities) || {};
   const skip = (exclude || []).filter(Boolean);
@@ -682,9 +714,9 @@ function hycDiscoverSource(hass, exclude) {
     if (e.hidden || e.hidden_by || e.platform === "template") continue;
     if (hycFactor(a.unit_of_measurement) === null) continue;
     const text = (id + " " + (a.friendly_name || "") + " " + (e.translation_key || "")).toLowerCase().replace(/_/g, " ");
-    if (!HYC_WORDS.some((w) => text.indexOf(w) >= 0)) continue;
+    if (!words.some((w) => w.test(text))) continue;
     let score = 1;
-    if (/\b(daily|today)\b|giornalier|\boggi\b/.test(text)) score += 1;
+    if (daily.some((w) => w.test(text))) score += 1;
     if (a.state_class === "total_increasing" || a.state_class === "total") score += 1;
     if (e.device_id) score += 1;
     if (score > bestScore) {
@@ -902,6 +934,65 @@ function hycDelay(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+/* Taps are queued, never dropped: one script call at a time per card, so a
+   quick second tap adds its water too and undo always follows the additions
+   tapped before it. A call that gets no answer (a connection lost while the
+   phone slept) gives up after HYC_CALL_TIMEOUT ms and cannot block the
+   buttons. */
+const HYC_QUEUE_MAX = 10;
+const HYC_CALL_TIMEOUT = 15000;
+
+/* After the last queued call, the expected values stay on screen until Home
+   Assistant shows them, or for HYC_SETTLE ms at most. */
+const HYC_SETTLE = 3000;
+
+/* The values expected after one call of the script, computed like the script
+   does: d is { value, logged, last } (null when unknown), job { amount } or
+   { undo: true }. Used to show a tap at once, before Home Assistant answers. */
+function hycExpect(d, job) {
+  const logged = Math.max(0, Number(d.logged) || 0);
+  const last = Math.max(0, Number(d.last) || 0);
+  const change = job.undo ? -last : Number(job.amount) || 0;
+  const total = Math.max(0, Math.min(HYC_MAX_DAY, logged + change));
+  return {
+    value: d.value === null || d.value === undefined ? null : Math.max(0, d.value + total - logged),
+    logged: total,
+    last: job.undo ? 0 : change > 0 ? Math.min(HYC_MAX_ONE, change) : last
+  };
+}
+
+/* Whether Home Assistant shows the expected values (totals are whole mL). */
+function hycShown(d, exp) {
+  const same = (a, b) => (a === null || a === undefined ? null : Math.round(a)) === (b === null || b === undefined ? null : Math.round(b));
+  return same(d.value, exp.value) && same(d.logged, exp.logged) && same(d.last, exp.last);
+}
+
+/* Rejects with { hycTimeout: true } when the promise does not settle in time. */
+function hycWithTimeout(promise, ms) {
+  let timer = null;
+  const late = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject({ hycTimeout: true }), ms);
+  });
+  return Promise.race([Promise.resolve(promise), late]).finally(() => clearTimeout(timer));
+}
+
+/* Runs the jobs one after another; push() returns the promise of the job, or
+   null when max jobs are already waiting. A failed job does not stop the next. */
+function hycQueue(max) {
+  let tail = Promise.resolve();
+  const q = {
+    size: 0,
+    push(job) {
+      if (q.size >= max) return null;
+      q.size += 1;
+      const run = tail.then(() => job());
+      tail = run.catch(() => {}).then(() => { q.size -= 1; });
+      return run;
+    }
+  };
+  return q;
+}
+
 /* Resolves when check() is truthy, false after timeout ms. */
 async function hycWaitFor(check, timeout, step) {
   const end = Date.now() + timeout;
@@ -1086,7 +1177,7 @@ const HYC_CSS =
   ".addlbl{font-size:11px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--secondary-text-color);margin-bottom:8px}" +
   ".grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}" +
   "@media (max-width:420px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}" +
-  ".pb{appearance:none;border:0;cursor:pointer;font:inherit;color:var(--primary-text-color);background:color-mix(in srgb, var(--cyan-color,#00bcd4) 12%, transparent);border-radius:16px;padding:10px 6px 9px;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;transition:transform .12s ease,background .15s ease,box-shadow .15s ease;-webkit-tap-highlight-color:transparent}" +
+  ".pb{touch-action:manipulation;appearance:none;border:0;cursor:pointer;font:inherit;color:var(--primary-text-color);background:color-mix(in srgb, var(--cyan-color,#00bcd4) 12%, transparent);border-radius:16px;padding:10px 6px 9px;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;transition:transform .12s ease,background .15s ease,box-shadow .15s ease;-webkit-tap-highlight-color:transparent}" +
   ".pb:hover{background:color-mix(in srgb, var(--cyan-color,#00bcd4) 20%, transparent)}" +
   ".pb:active,.pb.busy{transform:scale(.94);background:color-mix(in srgb, var(--cyan-color,#00bcd4) 32%, transparent)}" +
   ".pb:focus-visible{outline:2px solid var(--cyan-color,#00bcd4);outline-offset:2px}" +
@@ -1096,7 +1187,7 @@ const HYC_CSS =
   ".pbname{font-size:12px;font-weight:600;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}" +
   ".pbml{font-size:11px;color:var(--secondary-text-color);line-height:1.1}" +
   ".undo{margin-top:8px;display:flex;justify-content:flex-end}" +
-  ".ub{appearance:none;border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600;color:var(--secondary-text-color);background:transparent;border-radius:12px;padding:6px 10px;display:inline-flex;align-items:center;gap:6px;transition:background .15s ease,color .15s ease}" +
+  ".ub{touch-action:manipulation;appearance:none;border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600;color:var(--secondary-text-color);background:transparent;border-radius:12px;padding:6px 10px;display:inline-flex;align-items:center;gap:6px;transition:background .15s ease,color .15s ease}" +
   ".ub ha-icon{--mdc-icon-size:16px}" +
   ".ub:hover{background:color-mix(in srgb, var(--primary-text-color) 8%, transparent);color:var(--primary-text-color)}" +
   ".ub:active{transform:scale(.96)}" +
@@ -1112,7 +1203,7 @@ const HYC_CSS =
   ".streak ha-icon{--mdc-icon-size:17px;color:var(--orange-color,#ff9800)}" +
   ".stage{position:relative;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:auto 1fr;grid-template-areas:'fig tot' 'fig zones';height:270px;margin-top:4px}" +
   ".stage::before{content:'';position:absolute;left:4%;top:8%;width:52%;height:84%;border-radius:50%;background:radial-gradient(closest-side, color-mix(in srgb, var(--hyc-water) 12%, transparent), transparent);pointer-events:none}" +
-  ".fig{grid-area:fig;position:relative;appearance:none;border:0;padding:0;margin:0;background:none;cursor:pointer;border-radius:16px;min-width:0;height:100%;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none}" +
+  ".fig{grid-area:fig;position:relative;touch-action:manipulation;appearance:none;border:0;padding:0;margin:0;background:none;cursor:pointer;border-radius:16px;min-width:0;height:100%;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none}" +
   ".fig svg{display:block;width:100%;height:100%;overflow:visible}" +
   ".fig:focus-visible,.tot:focus-visible{outline:2px solid var(--hyc-water);outline-offset:2px}" +
   ".fig:active svg{transform:scale(.985)}" +
@@ -1150,7 +1241,7 @@ const HYC_CSS =
   ".bsub{font-size:14px;color:var(--secondary-text-color);line-height:1.4;margin-top:2px}" +
   ".bnote{font-size:11px;color:var(--secondary-text-color);line-height:1.4;margin-top:8px}" +
   ".bgrid{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr)) 50px;gap:8px;margin-top:14px}" +
-  ".bp,.bundo{appearance:none;border:0;cursor:pointer;font:inherit;height:64px;border-radius:12px;min-width:0;padding:4px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:var(--primary-text-color);background:color-mix(in srgb, var(--hyc-water) 18%, transparent);transition:transform .12s ease,background .15s ease,box-shadow .15s ease;-webkit-tap-highlight-color:transparent}" +
+  ".bp,.bundo{touch-action:manipulation;appearance:none;border:0;cursor:pointer;font:inherit;height:64px;border-radius:12px;min-width:0;padding:4px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:var(--primary-text-color);background:color-mix(in srgb, var(--hyc-water) 18%, transparent);transition:transform .12s ease,background .15s ease,box-shadow .15s ease;-webkit-tap-highlight-color:transparent}" +
   ".bp ha-icon{--mdc-icon-size:20px}" +
   ".bp:hover{background:color-mix(in srgb, var(--hyc-water) 26%, transparent)}" +
   ".bp.main{background:var(--hyc-water);color:#04141c;box-shadow:0 4px 14px color-mix(in srgb, var(--hyc-water) 45%, transparent)}" +
@@ -1405,7 +1496,7 @@ class HydrationCard extends HTMLElement {
     if (grid) grid.addEventListener("click", (ev) => {
       const b = ev.target && ev.target.closest ? ev.target.closest("button") : null;
       if (!b) return;
-      if (b.id === "ubtn") this._undo();
+      if (b.id === "ubtn") this._undo(b);
       else if (b.classList.contains("bp")) this._add(Number(b.dataset.ml), b);
     });
     this._observe();
@@ -1536,7 +1627,7 @@ class HydrationCard extends HTMLElement {
     const ubtn = root.getElementById("ubtn");
     if (ubtn) ubtn.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      this._undo();
+      this._undo(ubtn);
     });
     this._built = true;
     this._sig = null;
@@ -1554,7 +1645,23 @@ class HydrationCard extends HTMLElement {
 
   /* What the card shows. Before the helpers exist, the hydration sensor of the
      app (or nothing yet: 0). */
+  /* The values shown: those of Home Assistant, or the ones expected after the
+     taps still on their way (kept in memory for a few seconds, never stored). */
   _values() {
+    const d = this._stateValues();
+    const o = this._opt;
+    if (!o) return d;
+    const exp = o.jobs.reduce((acc, j) => hycExpect(acc, j.job), o.base);
+    const st = this._h.states && this._h.states[d.r.entity];
+    if (o.jobs.every((j) => j.done) &&
+      (hycShown(d, exp) || st !== o.seen || Date.now() - o.doneAt >= HYC_SETTLE)) {
+      this._opt = null;
+      return d;
+    }
+    return Object.assign({}, d, exp);
+  }
+
+  _stateValues() {
     const h = this._h, c = this._c;
     const r = this._resolve();
     const setup = hycSetupState(h, r);
@@ -1764,6 +1871,7 @@ class HydrationCard extends HTMLElement {
 
   _fail(e) {
     hycHaptic("failure");
+    if (e && e.hycTimeout) e = { hyc: hycT(this._lang, "no_answer") };
     if (e && e.hyc) {
       this._note(e.hyc, !e.quiet);
       if (!e.quiet) this._toast(hycT(this._lang, "error"), true);
@@ -1774,41 +1882,93 @@ class HydrationCard extends HTMLElement {
     console.warn("HYDRATION-CARD: the script failed", e);
   }
 
-  async _add(ml, btn) {
-    if (this._busy || !this._h || !(ml > 0)) return;
-    this._busy = true;
-    if (btn) btn.classList.add("busy");
-    hycHaptic("light");
-    try {
-      const obj = await this._script();
-      await this._h.callService("script", obj, { amount: ml });
-      this._toast("+" + hycAmount(this._h, ml), false);
-      this._note(null);
-      hycHaptic("success");
-    } catch (e) {
-      this._fail(e);
-    } finally {
-      this._busy = false;
-      if (btn) setTimeout(() => btn.classList.remove("busy"), 160);
+  /* A tap: shown at once (toast, total, figure), then queued (see hycQueue).
+     The button stays pressed until its water is added. */
+  _submit(job, btn) {
+    if (!this._h || !this._built) return;
+    if (!this._queue) this._queue = hycQueue(HYC_QUEUE_MAX);
+    const before = this._values();
+    if (job.undo && !(before.last > 0)) return;
+    const entry = { job, done: false };
+    const run = this._queue.push(async () => {
+      try {
+        await this._call(job);
+        entry.done = true;
+        this._note(null);
+        hycHaptic("success");
+      } catch (e) {
+        this._drop(entry);
+        this._fail(e);
+      } finally {
+        this._settle();
+      }
+    });
+    if (!run) {
+      hycHaptic("failure");
+      return;
     }
+    if (!this._opt) {
+      const d = this._stateValues();
+      this._opt = { base: { value: d.value, logged: d.logged, last: d.last }, jobs: [], doneAt: 0 };
+    }
+    this._opt.jobs.push(entry);
+    hycHaptic("light");
+    this._toast(job.undo ? "-" + hycAmount(this._h, before.last) : "+" + hycAmount(this._h, job.amount), !!job.undo);
+    this._sig = null;
+    this._render();
+    if (!btn) return;
+    btn._hycBusy = (btn._hycBusy || 0) + 1;
+    btn.classList.add("busy");
+    run.then(() => setTimeout(() => {
+      btn._hycBusy -= 1;
+      if (!btn._hycBusy) btn.classList.remove("busy");
+    }, 160));
   }
 
-  async _undo() {
-    if (this._busy || !this._h) return;
-    const last = this._values().last || 0;
-    this._busy = true;
-    hycHaptic("light");
-    try {
-      const obj = await this._script();
-      await this._h.callService("script", obj, { undo: true });
-      this._toast("-" + hycAmount(this._h, last), true);
-      this._note(null);
-      hycHaptic("success");
-    } catch (e) {
-      this._fail(e);
-    } finally {
-      this._busy = false;
+  /* One call of the script: after the setup, once Home Assistant is connected. */
+  async _call(job) {
+    const obj = await this._script();
+    if (this._h.connected === false) {
+      this._note(hycT(this._lang, "waiting"), false);
+      const back = await hycWaitFor(() => !this._h || this._h.connected !== false, HYC_CALL_TIMEOUT);
+      if (!back) throw { hyc: hycT(this._lang, "offline") };
     }
+    const data = job.undo ? { undo: true } : { amount: job.amount };
+    await hycWithTimeout(this._h.callService("script", obj, data), HYC_CALL_TIMEOUT);
+  }
+
+  /* A failed tap no longer counts in the values shown. */
+  _drop(entry) {
+    const o = this._opt;
+    if (!o) return;
+    o.jobs = o.jobs.filter((j) => j !== entry);
+    if (!o.jobs.length) this._opt = null;
+  }
+
+  /* After the last queued call: the expected values give way to the states of
+     Home Assistant as soon as they match, at the next state of the total, or
+     after HYC_SETTLE ms. */
+  _settle() {
+    const o = this._opt;
+    if (o && o.jobs.every((j) => j.done)) {
+      o.doneAt = Date.now();
+      o.seen = this._h.states && this._h.states[this._resolve().entity];
+      clearTimeout(this._settleT);
+      this._settleT = setTimeout(() => {
+        this._sig = null;
+        this._render();
+      }, HYC_SETTLE + 50);
+    }
+    this._sig = null;
+    this._render();
+  }
+
+  _add(ml, btn) {
+    if (ml > 0) this._submit({ amount: ml }, btn);
+  }
+
+  _undo(btn) {
+    this._submit({ undo: true }, btn);
   }
 }
 
