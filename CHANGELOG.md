@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-29
+
 ### Removed
 
 - The vibration in the companion app: it was not reliable on phones. The toast, the total and the error message
@@ -128,7 +130,8 @@ First public release.
 - English and Italian, numbers in the format of the Home Assistant profile; visual editor for every option.
 - YAML package `examples/packages/hydration.yaml` with the same helpers.
 
-[Unreleased]: https://github.com/artech-lab/hydration-card/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/artech-lab/hydration-card/compare/v2.2.2...HEAD
+[2.2.2]: https://github.com/artech-lab/hydration-card/releases/tag/v2.2.2
 [2.2.1]: https://github.com/artech-lab/hydration-card/releases/tag/v2.2.1
 [2.2.0]: https://github.com/artech-lab/hydration-card/releases/tag/v2.2.0
 [2.1.0]: https://github.com/artech-lab/hydration-card/releases/tag/v2.1.0
