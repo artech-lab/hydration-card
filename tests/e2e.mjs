@@ -54,6 +54,8 @@ window.makeHA = function (lang, opts) {
         await new Promise((r) => setTimeout(r, 2));
         if (msg.type === "config/entity_registry/list") return registry;
         if (msg.type === "config/entity_registry/update") return {};
+        if (msg.type === "search/related") return { automation: ha.reset ? [ha.reset] : [] };
+        if (msg.type === "automation/config") return { config: { description: "Created by the Hydration Card. Reset." } };
         if (msg.type === "config/entity_registry/get") return registry.find((e) => e.entity_id === msg.entity_id) || null;
         if (msg.type === "recorder/statistics_during_period") {
           if (!ha.stats) throw { code: "unknown_command", message: "no recorder" };
@@ -84,7 +86,10 @@ window.makeHA = function (lang, opts) {
           return { result: "ok" };
         }
         if (path === "config/config_entries/flow") { flows += 1; return { type: "menu", flow_id: "f" + flows }; }
-        if (path === "config/config_entries/options/flow") return { type: "form", flow_id: "o1", step_id: "sensor" };
+        if (method === "DELETE") return {};
+        if (path === "config/config_entries/options/flow") return { type: "form", flow_id: "o1", step_id: "sensor",
+          data_schema: [{ name: "state", description: { suggested_value: ha.template } }] };
+        if (path === "config/config_entries/options/flow/o1") ha.template = data.state;
         if (path.indexOf("config/config_entries/options/flow/") === 0) return { type: "create_entry" };
         if (data.next_step_id) return { type: "form", flow_id: path.split("/").pop() };
         const id = "sensor." + slug(data.name);
@@ -149,6 +154,14 @@ const q = (sel) => page.evaluate((s) => {
 }, sel);
 const hidden = (sel) => page.evaluate((s) => window.card.shadowRoot.querySelector(s).hidden, sel);
 const settle = () => page.waitForTimeout(60);
+/* Requests that change the configuration of Home Assistant. Opening the options
+   of the total to read them, and closing them, is not one. */
+const writes = () => page.evaluate(() => window.HA.log.ws.filter((m) => !/(list|get|statistics_during_period|search\/related|automation\/config)$/.test(m.type)).map((m) => m.type)
+  .concat(window.HA.log.api.filter((c) => c.method === "POST" && c.path !== "config/config_entries/options/flow").map((c) => c.path)));
+const setup = () => page.evaluate(() => {
+  const r = window.card.shadowRoot;
+  return { hidden: r.getElementById("setup").hidden, text: r.getElementById("setupt").textContent, button: r.getElementById("setupb").textContent };
+});
 
 // 1. zero configuration, before the helpers exist: the water of the app
 await page.evaluate(() => { window.makeHA("en", { admin: true }); window.mount({ layout: "classic" }); });
@@ -166,10 +179,21 @@ assert.equal(await q("#cupcap"), "3 of 8 glasses of 250 mL");
 assert.deepEqual(await page.evaluate(() => [...window.card.shadowRoot.querySelectorAll(".pb")].map((b) => b.textContent)),
   ["Sip+150 mL", "Glass+250 mL", "Bottle+500 mL", "Big bottle+750 mL"]);
 assert.equal(await page.evaluate(() => window.card.shadowRoot.querySelectorAll(".cups ha-icon.full").length), 3);
-assert.deepEqual(await page.evaluate(() => window.HA.log.ws.length + window.HA.log.api.length), 0, "nothing created by just showing the card");
+assert.deepEqual(await writes(), [], "nothing created by just showing the card");
+assert.deepEqual(await setup(), { hidden: false, button: "Create helpers", text: "Missing in Home Assistant: Hydration logged today, " +
+  "Hydration last amount, Hydration today, Hydration log water, Hydration daily reset. The card can create what is missing." });
 console.log("ok - zero configuration before the setup");
 
-// 2. the first water added by an administrator creates the helpers, then calls the script
+// 2. a tap never creates anything; the button of the notice does
+await page.evaluate(() => window.card.shadowRoot.querySelector('.pb[data-ml="250"]').click());
+await settle();
+assert.deepEqual(await writes(), [], "nothing created by a tap on a water button");
+assert.equal(await page.evaluate(() => window.HA.log.services.length), 0);
+assert.equal(await q("#note"), "Nothing was added: create the helpers first.");
+assert.equal(await q("#v"), "0.75 L", "the total does not pretend that water was added");
+await page.evaluate(() => window.card.shadowRoot.getElementById("setupb").click());
+await page.waitForFunction(() => window.card.shadowRoot.getElementById("setup").hidden, null, { timeout: 15000 });
+assert.equal(await page.evaluate(() => window.HA.log.services.length), 0, "creating the helpers adds no water");
 await page.evaluate(() => window.card.shadowRoot.querySelector('.pb[data-ml="250"]').click());
 await page.waitForFunction(() => window.HA.log.services.length === 1, null, { timeout: 15000 });
 await page.waitForFunction(() => window.card.shadowRoot.getElementById("toast").textContent !== "");
@@ -187,8 +211,34 @@ assert.equal(await hidden("#note"), true, "the setup note is gone");
 await page.evaluate(() => window.card.shadowRoot.querySelector('.pb[data-ml="500"]').click());
 await page.waitForFunction(() => window.HA.log.services.length === 2);
 assert.equal(await page.evaluate(() => window.HA.log.api.filter((c) => c.method === "POST").length), 5, "nothing created twice");
-assert.equal(await page.evaluate(() => window.HA.log.api.filter((c) => c.method === "GET").length), 1, "the script is checked once per page");
-console.log("ok - helpers created on the first water added");
+// a helper deleted later is not brought back by a tap
+await page.evaluate(() => { delete window.HA.states["automation.hydration_daily_reset"]; window.HA.push(); });
+await settle();
+assert.match((await setup()).text, /^Missing in Home Assistant: Hydration daily reset\./);
+await page.evaluate(() => window.card.shadowRoot.querySelector('.pb[data-ml="150"]').click());
+await page.waitForFunction(() => window.HA.log.services.length === 3);
+assert.equal(await page.evaluate(() => window.HA.log.api.filter((c) => c.method === "POST").length), 5, "water added, nothing created");
+console.log("ok - helpers created only by the button");
+
+// 2b. a script and an automation whose name and entity id were changed: found, the script called with its own service
+await page.evaluate(() => {
+  const ha = window.makeHA("en", { admin: true });
+  ha.helpers(1250, 500, 250);
+  delete ha.states["script.hydration_log_water"];
+  ha.set("script.my_water", "off", { friendly_name: "My water" }, { platform: "script" });
+  ha.registry.push({ entity_id: "script.my_water", platform: "script", unique_id: "hydration_log_water" });
+  delete ha.states["automation.hydration_daily_reset"];
+  ha.set("automation.midnight", "on", { friendly_name: "Midnight" });
+  ha.reset = "automation.midnight";
+  window.mount({ layout: "classic" });
+});
+await settle();
+assert.equal((await setup()).hidden, true, "nothing is missing");
+await page.evaluate(() => window.card.shadowRoot.querySelector('.pb[data-ml="250"]').click());
+await page.waitForFunction(() => window.HA.log.services.length === 1);
+assert.deepEqual(await page.evaluate(() => window.HA.log.services), [["script", "hydration_log_water", { amount: 250 }]]);
+assert.deepEqual(await writes(), []);
+console.log("ok - a renamed script and a renamed automation");
 
 
 // 3. a user who is not an administrator, before the setup: a note, nothing created
@@ -196,7 +246,8 @@ await page.evaluate(() => { window.makeHA("it", { admin: false }); window.mount(
 await settle();
 await page.evaluate(() => window.card.shadowRoot.querySelector(".pb").click());
 await page.waitForFunction(() => !window.card.shadowRoot.getElementById("note").hidden);
-assert.match(await q("#note"), /^Per iniziare un amministratore aggiunge acqua una volta/);
+assert.match(await q("#note"), /^Per iniziare un amministratore preme "Crea helper"/);
+assert.equal((await setup()).hidden, true, "no button for a user who cannot use it");
 assert.deepEqual(await page.evaluate(() => [window.HA.log.ws.length, window.HA.log.api.length, window.HA.log.services.length]), [0, 0, 0]);
 console.log("ok - a user who is not an administrator");
 
@@ -263,18 +314,18 @@ const hp = (sel) => page.evaluate((s) => {
   return el ? { text: el.textContent, hidden: el.hidden } : null;
 }, sel);
 await page.evaluate(() => { window.makeHA("en", { admin: true }); window.mountEditor({ type: "custom:hydration-card" }); });
-await page.waitForFunction(() => window.editor.querySelector(".hyc-hp button"), null, { timeout: 5000 });
+await page.waitForFunction(() => window.editor.querySelector(".hyc-hp-row button"), null, { timeout: 5000 });
 assert.equal((await hp(".hyc-hp-t")).text, "Helpers in Home Assistant");
-assert.match((await hp(".hyc-hp-s")).text, /^0 of 5 helpers found: the missing ones are created/);
-assert.equal((await hp(".hyc-hp button")).text, "Create now");
-assert.equal((await hp(".hyc-hp button")).hidden, false);
+assert.match((await hp(".hyc-hp-s")).text, /^0 of 5 helpers found\.$/);
+assert.equal((await hp(".hyc-hp-row button")).text, "Create now");
+assert.equal((await hp(".hyc-hp-row button")).hidden, false);
 const data = await page.evaluate(() => window.editor.querySelector("ha-form").data);
 assert.equal(data.source_entity, "sensor.phone_daily_hydration", "the form shows the sensor found");
 assert.equal(data.preset1_name, "Sip");
 assert.equal(data.layout, "body");
 assert.equal(data.primary_preset, "2", "the select gets a string");
 assert.equal(data.entity, undefined, "no helper yet");
-await page.evaluate(() => window.editor.querySelector(".hyc-hp button").click());
+await page.evaluate(() => window.editor.querySelector(".hyc-hp-row button").click());
 await page.waitForFunction(() => /^Done:/.test(window.editor.querySelector(".hyc-hp-s").textContent), null, { timeout: 15000 });
 assert.equal((await hp(".hyc-hp-s")).text, "Done: 5 created, 0 already present.");
 assert.equal(await page.evaluate(() => window.HA.log.configs.length), 0, "the card configuration does not change");
@@ -284,26 +335,41 @@ await page.evaluate(() => {
   f.dispatchEvent(new CustomEvent("value-changed", { detail: { value: Object.assign({}, f.data, { target: 2500 }) } }));
 });
 assert.deepEqual(await page.evaluate(() => window.HA.log.configs), [{ type: "custom:hydration-card", target: 2500 }]);
-// another sensor of the app: the total is updated through the options flow
-await page.evaluate(() => { const ha = window.makeHA("en", { admin: true }); ha.helpers(750, 0, 0); window.mountEditor({ type: "custom:hydration-card" }); });
+// another sensor of the app: the total is updated only by its button
+const TPL = await page.evaluate(() => hycTotalTemplate("sensor.phone_daily_hydration", "input_number.hydration_logged_today"));
+await page.evaluate((t) => { const ha = window.makeHA("en", { admin: true }); ha.helpers(750, 0, 0); ha.template = t; window.mountEditor({ type: "custom:hydration-card" }); }, TPL);
 await page.waitForFunction(() => window.editor.querySelector(".hyc-hp-s"), null, { timeout: 5000 });
+await settle();
+assert.equal((await hp(".hyc-hp-total")).hidden, true, "the total already adds the sensor of the app");
 assert.equal((await hp(".hyc-hp-s")).text, "Ready: 5 of 5 helpers found.");
-assert.equal((await hp(".hyc-hp button")).hidden, true);
+assert.equal((await hp(".hyc-hp-row button")).hidden, true);
 await page.evaluate(() => {
   const f = window.editor.querySelector("ha-form");
   f.dispatchEvent(new CustomEvent("value-changed", { detail: { value: Object.assign({}, f.data, { source_entity: "sensor.water_meter" }) } }));
 });
+await settle();
+assert.deepEqual(await writes(), [], "picking a sensor changes nothing in Home Assistant");
+const NEED = "Hydration today (sensor.hydration_today) does not add Water meter yet. The update replaces its template.";
+assert.deepEqual([(await hp(".hyc-hp-total")).hidden, (await hp(".hyc-hp-total span")).text, (await hp(".hyc-hp-total button")).text],
+  [false, NEED, "Update total sensor"]);
+// saved without the update: the notice is back when the editor is opened again
+await page.evaluate(() => window.mountEditor({ type: "custom:hydration-card", source_entity: "sensor.water_meter" }));
+await page.waitForFunction(() => { const n = window.editor.querySelector(".hyc-hp-total"); return n && !n.hidden; }, null, { timeout: 5000 });
+assert.deepEqual(await writes(), []);
+await page.evaluate(() => window.editor.querySelector(".hyc-hp-total button").click());
 await page.waitForFunction(() => /now adds/.test(window.editor.querySelector(".hyc-hp-s").textContent), null, { timeout: 5000 });
 const r6 = await page.evaluate(() => window.HA.log);
 assert.deepEqual(r6.configs, [{ type: "custom:hydration-card", source_entity: "sensor.water_meter" }]);
+assert.deepEqual(await writes(), ["config/config_entries/options/flow/o1"]);
 const posts6 = r6.api.filter((c) => c.method === "POST");
 assert.equal(posts6[0].data.handler, "entry_total");
-assert.match(posts6[1].data.state, /sensor\.water_meter/);
+assert.match(posts6[posts6.length - 1].data.state, /sensor\.water_meter/);
+assert.equal((await hp(".hyc-hp-total")).hidden, true);
 assert.equal((await hp(".hyc-hp-s")).text, "The total of the day now adds Water meter.");
 // not an administrator: no button
 await page.evaluate(() => { window.makeHA("it", { admin: false }); window.mountEditor({ type: "custom:hydration-card" }); });
-await page.waitForFunction(() => window.editor.querySelector(".hyc-hp button"), null, { timeout: 5000 });
-assert.equal((await hp(".hyc-hp button")).hidden, true);
+await page.waitForFunction(() => window.editor.querySelector(".hyc-hp-row button"), null, { timeout: 5000 });
+assert.equal((await hp(".hyc-hp-row button")).hidden, true);
 assert.equal((await hp(".hyc-hp-s")).text, "Solo un amministratore può creare gli helper.");
 console.log("ok - editor");
 
@@ -324,11 +390,40 @@ await page.evaluate(() => {
   const f = window.editor.querySelector("ha-form");
   f.dispatchEvent(new CustomEvent("value-changed", { detail: { value: Object.assign({}, f.data, { source_entity: "sensor.bevande" }) } }));
 });
+await page.waitForFunction(() => !window.editor.querySelector(".hyc-hp-total").hidden, null, { timeout: 5000 });
+await page.evaluate(() => window.editor.querySelector(".hyc-hp-total button").click());
 await page.waitForFunction(() => /ora somma/.test(window.editor.querySelector(".hyc-hp-s").textContent), null, { timeout: 5000 });
 assert.equal((await hp(".hyc-hp-s")).text, "Il totale del giorno ora somma " + SENSOR + ".");
 console.log("ok - non-ASCII texts shown as given");
 
-// 7. a script of 1.0.0 (one variables step, keys reordered) is repaired before its first use
+// 6c. markup in the configuration or in the attributes of an entity stays text
+const BAD = '"><img src=x onerror="window.pwned=1"><b>';
+for (const layout of ["body", "classic"]) {
+  await page.evaluate(([bad, layout]) => {
+    const ha = window.makeHA("en", { admin: true });
+    ha.helpers(1250, 500, 250);
+    for (const id of ["sensor.phone_daily_hydration", "sensor.hydration_today", "input_number.hydration_logged_today"]) {
+      Object.assign(ha.states[id].attributes, { friendly_name: bad, unit_of_measurement: bad });
+    }
+    window.mount({ layout, title: bad, icon: bad, color: bad, preset1_name: bad, preset1_icon: bad });
+  }, [BAD, layout]);
+  await settle();
+  assert.equal(await page.evaluate(() => window.card.shadowRoot.querySelectorAll("img, b").length), 0, layout);
+}
+await page.evaluate((bad) => {
+  const ha = window.makeHA("en", { admin: true });
+  ha.helpers(1250, 500, 250);
+  ha.states["sensor.hydration_today"].attributes.friendly_name = bad;
+  ha.set("sensor.other", 1, { unit_of_measurement: "mL", friendly_name: bad });
+  window.mountEditor({ type: "custom:hydration-card", source_entity: "sensor.other" });
+  window.editor._srcChanged = true;
+}, BAD);
+await page.waitForFunction(() => { const n = window.editor.querySelector(".hyc-hp-total"); return n && !n.hidden; }, null, { timeout: 5000 });
+assert.equal(await page.evaluate(() => window.editor.querySelectorAll("img, b").length), 0, "editor");
+assert.equal(await page.evaluate(() => window.pwned), undefined);
+console.log("ok - markup is never interpreted");
+
+// 7. a script of 1.0.0 (one variables step, keys reordered) is updated only by the button
 // (a fresh page: the check runs once per page)
 await page.goto("about:blank");
 await page.setContent(STUBS);
@@ -346,17 +441,24 @@ await page.evaluate(() => {
   window.mount({ layout: "classic" });
 });
 await settle();
+assert.deepEqual([(await setup()).hidden, (await setup()).button], [false, "Update script"]);
+assert.match((await setup()).text, /^The script script\.hydration_log_water was made by an earlier version/);
 await page.evaluate(() => window.card.shadowRoot.getElementById("ubtn").click());
 await page.waitForFunction(() => window.HA.log.services.length === 1);
-const r2b = await page.evaluate(() => window.HA.log.api);
-assert.deepEqual(r2b.map((c) => c.method + " " + c.path), ["GET config/script/config/hydration_log_water", "POST config/script/config/hydration_log_water"]);
-assert.equal(r2b[1].data.alias, "Hydration log water");
-assert.deepEqual(r2b[1].data.sequence.slice(0, 3).map((x) => Object.keys(x.variables)), [["current", "last", "undo_last"], ["change"], ["total"]]);
-// an administrator who opens the editor afterwards is told
-await page.evaluate(() => window.mountEditor({ type: "custom:hydration-card" }));
-await page.waitForFunction(() => /was updated/.test((window.editor.querySelector(".hyc-hp-s") || {}).textContent || ""), null, { timeout: 5000 });
-assert.equal(await page.evaluate(() => window.HA.log.api.filter((c) => c.method === "GET").length), 1, "checked once per page");
-console.log("ok - a script of 1.0.0 is repaired");
+await page.evaluate(() => { window.mountEditor({ type: "custom:hydration-card" }); });
+await page.waitForFunction(() => { const n = window.editor.querySelector(".hyc-hp-script"); return n && !n.hidden; }, null, { timeout: 5000 });
+assert.deepEqual(await writes(), [], "neither a tap nor the editor rewrites the script");
+await page.evaluate(() => window.editor.querySelector(".hyc-hp-script button").click());
+await page.waitForFunction(() => /was updated/.test(window.editor.querySelector(".hyc-hp-s").textContent), null, { timeout: 5000 });
+assert.equal((await hp(".hyc-hp-script")).hidden, true);
+const r2b = await page.evaluate(() => window.HA.log.api.filter((c) => c.method === "POST" && /script/.test(c.path)));
+assert.deepEqual(r2b.map((c) => c.path), ["config/script/config/hydration_log_water"]);
+assert.equal(r2b[0].data.alias, "Hydration log water");
+assert.deepEqual(r2b[0].data.sequence.slice(0, 3).map((x) => Object.keys(x.variables)), [["current", "last", "undo_last"], ["change"], ["total"]]);
+await page.evaluate(() => window.mount({ layout: "classic" }));
+await settle();
+assert.equal((await setup()).hidden, true, "no notice after the update");
+console.log("ok - a script of 1.0.0 is updated by the button");
 
 // 8. the body layout, at a fixed time: 13:00 UTC, default schedule 07:00-23:00, goal 2.5 L
 await page.clock.setFixedTime(new Date("2026-06-15T13:00:00Z"));

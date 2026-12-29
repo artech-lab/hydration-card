@@ -9,7 +9,7 @@
  * streak of days read from the recorder statistics. Quick buttons (sip, glass,
  * bottles) add water in one tap, with undo.
  *
- * Works out of the box: the first time an administrator adds water, the card
+ * When an administrator presses "Create helpers", and only then, the card
  * creates its helpers in Home Assistant (two number helpers, a template sensor
  * with the total of the day, a script and an automation that starts the count
  * again at midnight). The water of a hydration sensor of the phone (for example
@@ -42,8 +42,8 @@ const HYC_MAX_DAY = 10000;
 const HYC_MAX_ONE = 5000;
 const HYC_PRESETS = 4;
 
-/* Helpers created by the card the first time an administrator adds water (or
-   with the "Create now" button of the editor). Names are fixed English strings
+/* Helpers created by the card with its "Create helpers" button (or "Create now"
+   in the editor). Names are fixed English strings
    in every language, so entity ids are predictable and match
    examples/packages/hydration.yaml. */
 const HYC_HELPERS = {
@@ -160,8 +160,15 @@ const HYC_I18N = {
     details: "Details of today's hydration",
     error: "error",
     setting_up: "Creating the helpers in Home Assistant...",
-    need_admin: "To start, an administrator adds water once: the card then creates its helpers in Home Assistant.",
+    need_admin: "To start, an administrator presses \"Create helpers\" on this card.",
     setup_fail: "Could not create the helpers: {error}",
+    setup_missing: "Missing in Home Assistant: {list}. The card can create what is missing.",
+    setup_button: "Create helpers",
+    setup_first: "Nothing was added: create the helpers first.",
+    script_old: "The script {script} was made by an earlier version of the card and undo may not work. The update replaces all its steps, including any you added.",
+    script_button: "Update script",
+    script_busy: "Updating...",
+    script_fail: "Could not update the script: {error}",
     no_script: "Script not found: {script}",
     log_fail: "Could not add the water: {error}",
     no_answer: "Home Assistant did not answer. Check the total before tapping again.",
@@ -228,19 +235,22 @@ const HYC_I18N = {
     ed_last_entity: "Last amount (for undo)",
     ed_script: "Script that adds water",
     ed_hp_title: "Helpers in Home Assistant",
-    ed_hp_desc: "The water you add is kept in Home Assistant, not in the browser: two number helpers, a template sensor \"Hydration today\" with the total of the day (water of the app included), a script that adds water and an automation that starts again from zero at midnight. The card creates them by itself the first time an administrator adds water.",
+    ed_hp_desc: "The water you add is kept in Home Assistant, not in the browser: two number helpers, a template sensor \"Hydration today\" with the total of the day (water of the app included), a script that adds water and an automation that starts again from zero at midnight. The card creates them only when an administrator presses the button.",
     ed_hp_button: "Create now",
     ed_hp_busy: "Creating...",
     ed_hp_ready: "Ready: {n} of {total} helpers found.",
-    ed_hp_missing: "{n} of {total} helpers found: the missing ones are created the first time an administrator adds water.",
+    ed_hp_missing: "{n} of {total} helpers found.",
     ed_hp_done: "Done: {created} created, {reused} already present.",
     ed_hp_fail: "Could not create every helper: {error}",
     ed_hp_admin: "Only an administrator can create the helpers.",
     ed_hp_custom: "Custom script: the card does not create helpers.",
-    ed_hp_repaired: "The script \"Hydration log water\" was updated: undo works again.",
+    ed_hp_repaired: "The script was updated: undo works again.",
     ed_src_done: "The total of the day now adds {source}.",
     ed_src_none: "The total of the day now counts only the water added here.",
-    ed_src_fail: "Could not update the total of the day: {error}"
+    ed_src_fail: "Could not update the total of the day: {error}",
+    ed_src_need: "{name} ({entity}) does not add {source} yet. The update replaces its template.",
+    ed_src_need_none: "{name} ({entity}) still adds a sensor of the app. The update replaces its template, to count only the water added here.",
+    ed_src_button: "Update total sensor"
   },
   it: {
     find_source: "idratazione, acqua bevuta",
@@ -265,8 +275,15 @@ const HYC_I18N = {
     details: "Dettagli dell'idratazione di oggi",
     error: "errore",
     setting_up: "Creazione degli helper in Home Assistant...",
-    need_admin: "Per iniziare un amministratore aggiunge acqua una volta: la card crea così i suoi helper in Home Assistant.",
+    need_admin: "Per iniziare un amministratore preme \"Crea helper\" su questa card.",
     setup_fail: "Impossibile creare gli helper: {error}",
+    setup_missing: "Mancano in Home Assistant: {list}. La card può creare ciò che manca.",
+    setup_button: "Crea helper",
+    setup_first: "Non è stato aggiunto nulla: prima crea gli helper.",
+    script_old: "Lo script {script} è stato creato da una versione precedente della card e Annulla potrebbe non funzionare. L'aggiornamento sostituisce tutti i suoi passaggi, compresi quelli aggiunti da te.",
+    script_button: "Aggiorna script",
+    script_busy: "Aggiornamento...",
+    script_fail: "Impossibile aggiornare lo script: {error}",
     no_script: "Script non trovato: {script}",
     log_fail: "Impossibile aggiungere l'acqua: {error}",
     no_answer: "Home Assistant non ha risposto. Controlla il totale prima di toccare di nuovo.",
@@ -333,19 +350,22 @@ const HYC_I18N = {
     ed_last_entity: "Ultima quantità (per annullare)",
     ed_script: "Script che aggiunge acqua",
     ed_hp_title: "Helper in Home Assistant",
-    ed_hp_desc: "L'acqua che aggiungi resta in Home Assistant, non nel browser: due helper numerici, un sensore template \"Hydration today\" con il totale del giorno (acqua dell'app compresa), uno script che aggiunge acqua e un'automazione che riparte da zero a mezzanotte. La card li crea da sola la prima volta che un amministratore aggiunge acqua.",
+    ed_hp_desc: "L'acqua che aggiungi resta in Home Assistant, non nel browser: due helper numerici, un sensore template \"Hydration today\" con il totale del giorno (acqua dell'app compresa), uno script che aggiunge acqua e un'automazione che riparte da zero a mezzanotte. La card li crea solo quando un amministratore preme il pulsante.",
     ed_hp_button: "Crea ora",
     ed_hp_busy: "Creazione...",
     ed_hp_ready: "Pronta: {n} di {total} helper trovati.",
-    ed_hp_missing: "{n} di {total} helper trovati: quelli mancanti vengono creati la prima volta che un amministratore aggiunge acqua.",
+    ed_hp_missing: "{n} di {total} helper trovati.",
     ed_hp_done: "Fatto: {created} creati, {reused} già presenti.",
     ed_hp_fail: "Non è stato possibile creare tutti gli helper: {error}",
     ed_hp_admin: "Solo un amministratore può creare gli helper.",
     ed_hp_custom: "Script personalizzato: la card non crea helper.",
-    ed_hp_repaired: "Lo script \"Hydration log water\" è stato aggiornato: Annulla funziona di nuovo.",
+    ed_hp_repaired: "Lo script è stato aggiornato: Annulla funziona di nuovo.",
     ed_src_done: "Il totale del giorno ora somma {source}.",
     ed_src_none: "Il totale del giorno ora conta solo l'acqua aggiunta qui.",
-    ed_src_fail: "Impossibile aggiornare il totale del giorno: {error}"
+    ed_src_fail: "Impossibile aggiornare il totale del giorno: {error}",
+    ed_src_need: "{name} ({entity}) non somma ancora {source}. L'aggiornamento sostituisce il suo template.",
+    ed_src_need_none: "{name} ({entity}) somma ancora un sensore dell'app. L'aggiornamento sostituisce il suo template, per contare solo l'acqua aggiunta qui.",
+    ed_src_button: "Aggiorna sensore totale"
   }
 };
 
@@ -664,8 +684,14 @@ function hycHelperId(key) {
   return spec.domain + "." + hycSlug(spec.name);
 }
 
+/* Helpers whose name and entity id were both changed, found in the entity
+   registry by the unique id they were created with (see hycLookup). Kept in
+   memory only. */
+const HYC_RENAMED = {};
+
 /* Entity of a helper: its default entity id, else an entity of the same domain
-   with the same name (a helper renamed by Home Assistant, e.g. "_2"). */
+   with the same name (a helper renamed by Home Assistant, e.g. "_2"), else the
+   one found by hycLookup. */
 function hycFind(hass, key) {
   const states = (hass && hass.states) || {};
   const spec = HYC_HELPERS[key];
@@ -676,7 +702,79 @@ function hycFind(hass, key) {
     const a = states[k] && states[k].attributes;
     if (a && a.friendly_name === spec.name) return k;
   }
+  return HYC_RENAMED[key] && states[HYC_RENAMED[key]] ? HYC_RENAMED[key] : null;
+}
+
+/* Whether an automation is the daily reset of the card: by its description, or
+   because it sets both number helpers to 0. */
+function hycIsReset(cfg, logged, last) {
+  if (!cfg || typeof cfg !== "object") return false;
+  if (/^Created by the Hydration Card/.test(String(cfg.description || ""))) return true;
+  const zeroed = [];
+  for (const a of [].concat(cfg.actions || cfg.action || [])) {
+    if (!a || (a.action || a.service) !== "input_number.set_value" || !a.data || String(a.data.value).trim() === "" ||
+      Number(a.data.value) !== 0) continue;
+    zeroed.push(...[].concat((a.target && a.target.entity_id) || a.data.entity_id || a.entity_id || []));
+  }
+  return zeroed.indexOf(logged) >= 0 && zeroed.indexOf(last) >= 0;
+}
+
+/* The daily reset when its name and entity id were changed: among the
+   automations that use both number helpers, the one that resets them. Its
+   unique id is a number made at the creation, so it does not help here. */
+async function hycFindReset(hass) {
+  const logged = hycFind(hass, "logged"), last = hycFind(hass, "last");
+  if (!logged || !last) return null;
+  const using = async (id) => {
+    const r = await hass.callWS({ type: "search/related", item_type: "entity", item_id: id });
+    return (r && r.automation) || [];
+  };
+  const both = await using(last);
+  for (const id of (await using(logged)).filter((x) => both.indexOf(x) >= 0)) {
+    const r = await hass.callWS({ type: "automation/config", entity_id: id });
+    if (hycIsReset(r && r.config, logged, last)) return id;
+  }
   return null;
+}
+
+/* Finds, only by reading, the helpers whose name and entity id were changed:
+   the number helpers and the script by unique id (the slug of the name they were
+   created with, which never changes), the automation by what it does. One read
+   per version of the registry, unless forced. */
+let HYC_LOOKUP = null;
+function hycLookup(hass, force) {
+  if (!force && HYC_LOOKUP && HYC_LOOKUP.entities === hass.entities) return HYC_LOOKUP.done;
+  const done = (async () => {
+    const reg = (await hass.callWS({ type: "config/entity_registry/list" })) || [];
+    for (const key of ["logged", "last", "script"]) {
+      const spec = HYC_HELPERS[key];
+      const e = reg.find((x) => x.platform === spec.domain && x.unique_id === hycSlug(spec.name));
+      if (e) HYC_RENAMED[key] = e.entity_id;
+      else delete HYC_RENAMED[key];
+    }
+    delete HYC_RENAMED.automation;
+    if (!hycFind(hass, "automation")) {
+      /* without the search integration the automation is found only by id or name */
+      const id = await hycFindReset(hass).catch(() => null);
+      if (id) HYC_RENAMED.automation = id;
+    }
+  })();
+  HYC_LOOKUP = { entities: hass.entities, done };
+  return done;
+}
+
+/* Key of a script: the name of its service and of its configuration. It is the
+   unique id, which stays the same when the entity id is changed. */
+async function hycScriptKey(hass, scriptId) {
+  const obj = String(scriptId).split(".")[1];
+  if (hass.services && hass.services.script && hass.services.script[obj]) return obj;
+  try {
+    const e = await hass.callWS({ type: "config/entity_registry/get", entity_id: scriptId });
+    if (e && e.platform === "script" && e.unique_id) return String(e.unique_id);
+  } catch (err) {
+    /* not in the registry: the entity id is all there is */
+  }
+  return obj;
 }
 
 /* The hydration sensor of the phone or of another integration: a sensor with a
@@ -753,7 +851,8 @@ function hycSetupState(hass, r) {
   const found = {
     logged: !!states[r.logged_entity],
     last: !!states[r.last_entity],
-    total: !!states[r.entity],
+    /* a total chosen by the user is never created by the card */
+    total: r.customTotal || !!states[r.entity],
     script: !!states[r.script],
     automation: !!hycFind(hass, "automation")
   };
@@ -766,6 +865,8 @@ function hycSetupState(hass, r) {
 function hycTotalTemplate(source, logged) {
   const added = "(states('" + logged + "') | float(0))";
   if (!source) return "{{ " + added + " | round(0) | int }}";
+  /* the id may come from the YAML of the card: only a real one enters a template */
+  if (!/^[a-z0-9_]+\.[a-z0-9_]+$/.test(source)) throw new Error(source + " is not a valid entity id");
   return "{% set u = (state_attr('" + source + "', 'unit_of_measurement') or 'ml') | lower %}" +
     "{% set f = 1000 if u == 'l' else 100 if u == 'dl' else 10 if u == 'cl' else 29.5735 if u in ['fl. oz.', 'fl oz', 'oz'] else 1 %}" +
     "{% set s = states('" + source + "') %}" +
@@ -857,44 +958,59 @@ function hycSelfRefs(sequence) {
 }
 
 /* A script created by an earlier version of the card, with one variables step
-   that breaks when its keys are reordered. */
-function hycScriptNeedsRepair(cfg) {
-  return !!(cfg && typeof cfg === "object" && /^Created by the Hydration Card/.test(String(cfg.description || "")) &&
-    Array.isArray(cfg.sequence) && hycSelfRefs(cfg.sequence).length > 0);
-}
-
-/* Rewrites the sequence of the card's own script when it needs it, keeping the
-   rest of its configuration and the helpers it points to. "repaired", "ok" or
-   "skipped" (not readable: a YAML script, no permission, another script). */
-async function hycRepairScript(hass, scriptId) {
-  if (!hass || !hass.callApi || !scriptId) return "skipped";
-  const obj = String(scriptId).split(".")[1];
-  let cfg;
-  try {
-    cfg = await hass.callApi("GET", "config/script/config/" + obj);
-  } catch (e) {
-    return "skipped";
-  }
-  if (!hycScriptNeedsRepair(cfg)) return "ok";
+   that breaks when its keys are reordered. Only a script that still sets its two
+   number helpers can be updated. */
+function hycScriptTargets(cfg) {
   const ids = cfg.sequence.filter((s) => s && (s.action || s.service) === "input_number.set_value")
     .map((s) => s.target && s.target.entity_id);
-  if (ids.length !== 2 || ids.some((id) => typeof id !== "string")) return "skipped";
-  const fresh = hycScriptConfig(ids[0], ids[1]);
-  await hass.callApi("POST", "config/script/config/" + obj, Object.assign({}, cfg, { sequence: fresh.sequence }));
+  return ids.length === 2 && ids.every((id) => typeof id === "string") ? ids : null;
+}
+
+function hycScriptNeedsRepair(cfg) {
+  return !!(cfg && typeof cfg === "object" && /^Created by the Hydration Card/.test(String(cfg.description || "")) &&
+    Array.isArray(cfg.sequence) && hycSelfRefs(cfg.sequence).length > 0 && hycScriptTargets(cfg));
+}
+
+/* Whether the script needs the update; only reads. False when its
+   configuration is not readable (a YAML script, no permission). */
+async function hycCheckScript(hass, scriptId) {
+  if (!hass || !hass.callApi || !scriptId) return false;
+  try {
+    return hycScriptNeedsRepair(await hass.callApi("GET", "config/script/config/" + (await hycScriptKey(hass, scriptId))));
+  } catch (e) {
+    return false;
+  }
+}
+
+/* Rewrites the sequence of the card's own script, keeping the rest of its
+   configuration and the helpers it points to. Called only by the "Update
+   script" button. "repaired", or "ok" when there is nothing to do. */
+async function hycRepairScript(hass, scriptId) {
+  const path = "config/script/config/" + (await hycScriptKey(hass, scriptId));
+  const cfg = await hass.callApi("GET", path);
+  if (!hycScriptNeedsRepair(cfg)) return "ok";
+  const ids = hycScriptTargets(cfg);
+  await hass.callApi("POST", path, Object.assign({}, cfg, { sequence: hycScriptConfig(ids[0], ids[1]).sequence }));
   return "repaired";
 }
 
-/* One check per script and page. */
-const HYC_REPAIR = {};
-function hycRepairOnce(hass, scriptId) {
-  if (!HYC_REPAIR[scriptId]) {
-    HYC_REPAIR[scriptId] = hycRepairScript(hass, scriptId).catch((e) => {
-      delete HYC_REPAIR[scriptId];
-      console.warn("HYDRATION-CARD: could not update the script", e);
-      return "skipped";
-    });
+/* Scripts that need the update: one check per script and page, shared by the
+   cards and the editor. old is null until the check has finished. */
+const HYC_SCRIPTS = {};
+function hycScriptStatus(hass, scriptId, onChange) {
+  let st = HYC_SCRIPTS[scriptId];
+  if (!st) {
+    st = HYC_SCRIPTS[scriptId] = { old: null };
+    st.done = hycCheckScript(hass, scriptId).then((old) => { st.old = old; });
   }
-  return HYC_REPAIR[scriptId];
+  if (st.old === null && onChange) st.done.then(onChange);
+  return st;
+}
+
+async function hycUpdateScript(hass, scriptId) {
+  const res = await hycRepairScript(hass, scriptId);
+  HYC_SCRIPTS[scriptId] = { old: false, done: Promise.resolve() };
+  return res;
 }
 
 /* Automation that starts the count again at midnight, and at startup when
@@ -1006,12 +1122,13 @@ async function hycWaitFor(check, timeout, step) {
 /* Creates the missing helpers and reuses the existing ones. The number helpers
    use the storage-collection WebSocket command, the sensor the config flow of
    the Template integration (like the Helpers page of Home Assistant), the
-   script and the automation their config API. Returns the entity ids. */
+   script and the automation their config API. Returns the entity ids. Called
+   only by the "Create helpers" and "Create now" buttons. */
 async function hycCreateHelpers(hass, config, waitMs) {
   const wait = waitMs === undefined ? 300 : waitMs;
   const out = { created: 0, reused: 0, error: null, ids: {} };
   const states = (hass && hass.states) || {};
-  const r = hycResolve(config, hass);
+  let r = hycResolve(config, hass);
   const registry = async (match) => {
     for (let i = 0; i < 3; i++) {
       await hycDelay(i === 0 ? wait : wait * 3);
@@ -1026,6 +1143,12 @@ async function hycCreateHelpers(hass, config, waitMs) {
     return hass.callApi.bind(hass);
   };
   try {
+    /* helpers renamed by the user are reused, not created again */
+    if (!hycSetupState(hass, r).complete) {
+      await hycLookup(hass, true);
+      r = hycResolve(config, hass);
+    }
+
     /* 1-2. water added today and last amount */
     for (const k of ["logged", "last"]) {
       const spec = HYC_HELPERS[k];
@@ -1042,7 +1165,7 @@ async function hycCreateHelpers(hass, config, waitMs) {
 
     /* 3. total of the day */
     const total = HYC_HELPERS.total;
-    if (states[r.entity]) {
+    if (r.customTotal || states[r.entity]) {
       out.ids.total = r.entity;
       out.reused += 1;
     } else {
@@ -1057,10 +1180,10 @@ async function hycCreateHelpers(hass, config, waitMs) {
       if (res.type !== "create_entry") throw new Error("template: " + (res.errors ? JSON.stringify(res.errors) : res.type));
       out.created += 1;
       const entryId = res.result && typeof res.result === "object" ? res.result.entry_id : res.result;
-      out.ids.total = (entryId && (await registry((e) => e.config_entry_id === entryId && e.entity_id.indexOf("sensor.") === 0))) ||
-        hycHelperId("total");
+      const made = entryId && (await registry((e) => e.config_entry_id === entryId && e.entity_id.indexOf("sensor.") === 0));
+      out.ids.total = made || hycHelperId("total");
       try {
-        await hass.callWS({ type: "config/entity_registry/update", entity_id: out.ids.total, icon: total.icon });
+        if (made) await hass.callWS({ type: "config/entity_registry/update", entity_id: out.ids.total, icon: total.icon });
       } catch (e) {
         /* the icon is only cosmetic */
       }
@@ -1072,7 +1195,23 @@ async function hycCreateHelpers(hass, config, waitMs) {
       out.reused += 1;
     } else {
       const objectId = hycSlug(HYC_HELPERS.script.name);
-      await api()("POST", "config/script/config/" + objectId, hycScriptConfig(out.ids.logged, out.ids.last));
+      const path = "config/script/config/" + objectId;
+      /* a script already saved there is never overwritten; any error other than
+         "not found" stops here too */
+      let taken = !!HYC_RENAMED.script;
+      if (!taken) {
+        try {
+          await api()("GET", path);
+          taken = true;
+        } catch (e) {
+          if (!e || e.status_code !== 404) throw e;
+        }
+      }
+      if (taken) {
+        throw new Error("the script " + (HYC_RENAMED.script || "script." + objectId) +
+          " already exists but is not available: enable it, fix it or delete it, then try again");
+      }
+      await api()("POST", path, hycScriptConfig(out.ids.logged, out.ids.last));
       out.created += 1;
       out.ids.script = "script." + objectId;
     }
@@ -1108,14 +1247,39 @@ function hycSetup(hass, config) {
   return HYC_SETUP;
 }
 
-/* Points the total of the day (a template helper) to another hydration sensor,
-   through the options flow of the Template integration. */
-async function hycUpdateSource(hass, totalId, source, logged) {
+/* Opens the options of the total of the day, a template helper. Nothing changes
+   until the form is sent. */
+async function hycTotalForm(hass, totalId) {
   const reg = await hass.callWS({ type: "config/entity_registry/get", entity_id: totalId });
   if (!reg || reg.platform !== "template" || !reg.config_entry_id) throw new Error(totalId + " is not a template helper");
   if (!hass.callApi) throw new Error("callApi not available");
   const step = await hass.callApi("POST", "config/config_entries/options/flow", { handler: reg.config_entry_id, show_advanced_options: false });
   if (step.type !== "form") throw new Error("template: unexpected step " + step.type);
+  return step;
+}
+
+/* The hydration sensor that the total of the day adds now: { source } (null for
+   none), or null when the template was not written by the card. The form is
+   opened to read the template, then closed without saving. */
+async function hycReadSource(hass, totalId, logged) {
+  const step = await hycTotalForm(hass, totalId);
+  try {
+    const f = (step.data_schema || []).find((x) => x && x.name === "state");
+    const tpl = f && f.description && f.description.suggested_value;
+    if (typeof tpl !== "string") return null;
+    const m = /state_attr\('([^']+)'/.exec(tpl);
+    const source = m ? m[1] : null;
+    return tpl.trim() === hycTotalTemplate(source, logged) ? { source } : null;
+  } finally {
+    await hass.callApi("DELETE", "config/config_entries/options/flow/" + step.flow_id).catch(() => {});
+  }
+}
+
+/* Points the total of the day to another hydration sensor, through the options
+   flow of the Template integration. Called only by the "Update total sensor"
+   button. */
+async function hycUpdateSource(hass, totalId, source, logged) {
+  const step = await hycTotalForm(hass, totalId);
   const res = await hass.callApi("POST", "config/config_entries/options/flow/" + step.flow_id, {
     state: hycTotalTemplate(source, logged), unit_of_measurement: "mL", state_class: "measurement"
   });
@@ -1194,6 +1358,12 @@ const HYC_CSS =
   ".ub:focus-visible{outline:2px solid var(--cyan-color,#00bcd4);outline-offset:2px}" +
   ".note{font-size:12px;line-height:1.4;color:var(--secondary-text-color);margin-top:8px}" +
   ".note.err{color:var(--error-color,#db4437)}" +
+  ".setup{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border:1px solid var(--divider-color);border-radius:12px;font-size:12px;line-height:1.4;color:var(--secondary-text-color)}" +
+  ".setup span{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}" +
+  ".setup.err span{color:var(--error-color,#db4437)}" +
+  ".setup button{touch-action:manipulation;appearance:none;border:0;border-radius:18px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer;color:var(--text-primary-color,#fff);background:var(--primary-color)}" +
+  ".setup button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}" +
+  ".setup button[disabled]{opacity:.55;cursor:default}" +
   "[hidden]{display:none!important}" +
   /* body layout: every shade comes from --hyc-water (the color option) */
   "ha-card.body{display:block;padding:16px 16px 14px;container-type:inline-size;--hyc-water:var(--info-color,#03a9f4)}" +
@@ -1327,6 +1497,10 @@ function hycWaterLevel(figure, p) {
   return lvl >= 1 ? f.top - 6 : feet - (feet - f.top) * lvl;
 }
 
+/* Notice of the card with its button: helpers to create or script to update. */
+const HYC_SETUP_HTML = '<div class="setup" id="setup" role="status" hidden><span id="setupt"></span>' +
+  '<button type="button" id="setupb"></button></div>';
+
 class HydrationCard extends HTMLElement {
   static getConfigElement() {
     return document.createElement(HYC_EDITOR_TAG);
@@ -1455,7 +1629,7 @@ class HydrationCard extends HTMLElement {
       (c.show_schedule_note !== false ? '<div class="bnote">' + hycEsc(hycT(lang, "schedule_note")) + "</div>" : "") +
       (canAdd ? '<div class="bgrid" id="grid" style="--n:' + presets.length + '">' + btns +
         '<button type="button" class="bundo" id="ubtn" disabled><ha-icon icon="mdi:undo-variant"></ha-icon></button></div>' : "") +
-      '<div class="note" id="note" hidden></div></ha-card>';
+      HYC_SETUP_HTML + '<div class="note" id="note" hidden></div></ha-card>';
     const root = this.shadowRoot;
     root.querySelector("ha-card").style.setProperty("--hyc-water", hycColor(c.color));
     /* tap: adds the main amount (or opens the details when there are no
@@ -1500,6 +1674,10 @@ class HydrationCard extends HTMLElement {
       else if (b.classList.contains("bp")) this._add(Number(b.dataset.ml), b);
     });
     this._observe();
+    root.getElementById("setupb").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this._setupTap();
+    });
     this._built = true;
     this._sig = null;
     this._render();
@@ -1606,7 +1784,7 @@ class HydrationCard extends HTMLElement {
           '<div class="undo" id="undo" hidden><button type="button" class="ub" id="ubtn"><ha-icon icon="mdi:undo-variant"></ha-icon>' +
           '<span id="ulbl">' + hycEsc(hycT(lang, "undo")) + "</span></button></div></div>"
         : "") +
-      '<div class="note" id="note" hidden></div></ha-card>';
+      HYC_SETUP_HTML + '<div class="note" id="note" hidden></div></ha-card>';
     const root = this.shadowRoot;
     const wrap = root.getElementById("wrap");
     const more = () => this._moreInfo();
@@ -1628,6 +1806,10 @@ class HydrationCard extends HTMLElement {
     if (ubtn) ubtn.addEventListener("click", (ev) => {
       ev.stopPropagation();
       this._undo(ubtn);
+    });
+    root.getElementById("setupb").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this._setupTap();
     });
     this._built = true;
     this._sig = null;
@@ -1682,8 +1864,92 @@ class HydrationCard extends HTMLElement {
 
   _render() {
     if (!this._h || !this._c || !this._built) return;
+    this._renderSetup();
     if (this._isBody()) this._renderBody();
     else this._renderClassic();
+  }
+
+  /* What an administrator is asked to confirm: "create" (helpers missing),
+     "script" (a script of an earlier version) or null. Reads only: the
+     configuration of Home Assistant changes only in _setupTap(). */
+  _setupNeed() {
+    const h = this._h;
+    if (!(h.user && h.user.is_admin) || this._c.show_buttons === false) return null;
+    /* while Home Assistant starts some entities are not there yet */
+    if (h.config && h.config.state && h.config.state !== "RUNNING") return null;
+    const r = this._resolve();
+    if (r.custom) return null;
+    const again = () => this._render();
+    if (!hycSetupState(h, r).complete) {
+      /* first look for helpers renamed by the user */
+      const version = h.entities || true;
+      if (this._looked !== version) {
+        const first = !this._looked;
+        this._looked = version;
+        hycLookup(h).catch(() => {}).then(again);
+        if (first) return null;
+      }
+      return "create";
+    }
+    return hycScriptStatus(h, r.script, again).old ? "script" : null;
+  }
+
+  _renderSetup() {
+    const box = this.shadowRoot.getElementById("setup");
+    const lang = this._lang;
+    const busy = this._setupBusy;
+    const need = busy || this._setupNeed();
+    if (need !== this._setupKind) {
+      this._setupKind = need;
+      if (!busy) this._setupErr = null;
+    }
+    box.hidden = !need;
+    if (!need) return;
+    const btn = this.shadowRoot.getElementById("setupb");
+    const r = this._resolve();
+    let text = this._setupErr;
+    if (need === "create") {
+      const found = hycSetupState(this._h, r).found;
+      const list = HYC_HELPER_ORDER.filter((k) => !found[k]).map((k) => HYC_HELPERS[k].name).join(", ");
+      if (busy) text = hycT(lang, "setting_up");
+      else if (!text) text = hycT(lang, "setup_missing", { list });
+      btn.textContent = hycT(lang, "setup_button");
+    } else {
+      if (!text) text = hycT(lang, "script_old", { script: r.script });
+      btn.textContent = hycT(lang, busy ? "script_busy" : "script_button");
+    }
+    this.shadowRoot.getElementById("setupt").textContent = text;
+    box.className = "setup" + (this._setupErr && !busy ? " err" : "");
+    btn.disabled = !!busy;
+  }
+
+  /* The button of the notice: the only place where the card changes the
+     configuration of Home Assistant. */
+  async _setupTap() {
+    const need = this._setupKind;
+    if (this._setupBusy || !need || !this._h) return;
+    this._setupBusy = need;
+    this._setupErr = null;
+    this._note(null);
+    this._render();
+    let err = null;
+    if (need === "create") {
+      const res = await hycSetup(this._h, this._c);
+      if (res.error) err = hycT(this._lang, "setup_fail", { error: res.error });
+      /* the new entities reach the page a moment later */
+      else await hycWaitFor(() => hycSetupState(this._h, this._resolve()).complete, 10000);
+    } else {
+      try {
+        await hycUpdateScript(this._h, this._resolve().script);
+      } catch (e) {
+        err = hycT(this._lang, "script_fail", { error: hycErrText(e) });
+      }
+    }
+    this._setupBusy = null;
+    this._setupErr = err;
+    hycHaptic(err ? "failure" : "success");
+    this._sig = null;
+    this._render();
   }
 
   _renderBody() {
@@ -1838,34 +2104,30 @@ class HydrationCard extends HTMLElement {
     n.className = "note" + (err ? " err" : "");
   }
 
-  /* The script to call, after creating the helpers when they are missing. */
+  /* Whether a tap can add water. When a helper it needs is missing nothing is
+     created and nothing is sent: a note says what to do. */
+  _ready() {
+    const r = this._resolve();
+    if (r.custom) return true;
+    const found = hycSetupState(this._h, r).found;
+    if (found.script && found.logged && found.last) return true;
+    const admin = !!(this._h.user && this._h.user.is_admin);
+    this._note(hycT(this._lang, admin ? "setup_first" : "need_admin"), false);
+    hycHaptic("failure");
+    return false;
+  }
+
+  /* The service of the script to call. */
   async _script() {
-    const lang = this._lang;
-    let r = this._resolve();
-    const setup = hycSetupState(this._h, r);
-    if (!setup.complete && !r.custom) {
-      const admin = !!(this._h.user && this._h.user.is_admin);
-      if (admin) {
-        this._note(hycT(lang, "setting_up"), false);
-        const res = await hycSetup(this._h, this._c);
-        if (res.error) throw { hyc: hycT(lang, "setup_fail", { error: res.error }) };
-        this._note(null);
-        if (res.ids.script) r = Object.assign({}, r, { script: res.ids.script });
-      } else if (!setup.found.script) {
-        throw { hyc: hycT(lang, "need_admin"), quiet: true };
-      }
-    }
-    const id = r.script;
-    const obj = id.split(".")[1];
-    /* a script of an earlier version is repaired before its first use */
-    if (this._h.user && this._h.user.is_admin && this._h.states && this._h.states[id]) await hycRepairOnce(this._h, id);
+    const id = this._resolve().script;
+    const obj = await hycScriptKey(this._h, id);
     const ok = await hycWaitFor(() => {
       const hh = this._h;
       if (!hh) return false;
       if (hh.services) return !!(hh.services.script && hh.services.script[obj]);
       return !!(hh.states && hh.states[id]);
     }, 10000);
-    if (!ok) throw { hyc: hycT(lang, "no_script", { script: id }) };
+    if (!ok) throw { hyc: hycT(this._lang, "no_script", { script: id }) };
     return obj;
   }
 
@@ -1873,8 +2135,8 @@ class HydrationCard extends HTMLElement {
     hycHaptic("failure");
     if (e && e.hycTimeout) e = { hyc: hycT(this._lang, "no_answer") };
     if (e && e.hyc) {
-      this._note(e.hyc, !e.quiet);
-      if (!e.quiet) this._toast(hycT(this._lang, "error"), true);
+      this._note(e.hyc, true);
+      this._toast(hycT(this._lang, "error"), true);
       return;
     }
     this._toast(hycT(this._lang, "error"), true);
@@ -1885,7 +2147,7 @@ class HydrationCard extends HTMLElement {
   /* A tap: shown at once (toast, total, figure), then queued (see hycQueue).
      The button stays pressed until its water is added. */
   _submit(job, btn) {
-    if (!this._h || !this._built) return;
+    if (!this._h || !this._built || !this._ready()) return;
     if (!this._queue) this._queue = hycQueue(HYC_QUEUE_MAX);
     const before = this._values();
     if (job.undo && !(before.last > 0)) return;
@@ -1925,7 +2187,7 @@ class HydrationCard extends HTMLElement {
     }, 160));
   }
 
-  /* One call of the script: after the setup, once Home Assistant is connected. */
+  /* One call of the script, once Home Assistant is connected. */
   async _call(job) {
     const obj = await this._script();
     if (this._h.connected === false) {
@@ -2143,14 +2405,39 @@ class HydrationCardEditor extends HTMLElement {
     this._form.schema = hycEditorSchema(lang, this._config);
     this._form.data = data;
     this._renderHelpersPanel();
-    if (this._hass.user && this._hass.user.is_admin && st[r.script] && !this._repairAsked) {
-      this._repairAsked = true;
-      const done = await hycRepairOnce(this._hass, r.script);
-      if (done === "repaired" && !this._hpMsg) {
-        this._hpMsg = { text: hycT(lang, "ed_hp_repaired"), err: false };
-        this._renderHelpersPanel();
-      }
+    if (!r.custom && !hycSetupState(this._hass, r).complete && !this._looked) {
+      this._looked = true;
+      hycLookup(this._hass).then(() => this._update(), () => {});
     }
+    this._readTotal(r);
+  }
+
+  /* Whether the total of the day is a sensor that the card may offer to update. */
+  _ownTotal(r) {
+    const h = this._hass;
+    const ent = h.entities && h.entities[r.entity];
+    return !r.custom && !r.customTotal && !!(h.user && h.user.is_admin) && !!(h.states && h.states[r.entity]) &&
+      !(ent && ent.platform && ent.platform !== "template");
+  }
+
+  /* Reads once which hydration sensor the total adds now, for the notice. */
+  async _readTotal(r) {
+    if (this._totalRead || !this._ownTotal(r)) return;
+    this._totalRead = true;
+    try {
+      this._total = await hycReadSource(this._hass, r.entity, r.logged_entity);
+    } catch (e) {
+      this._total = null;
+    }
+    this._renderHelpersPanel();
+  }
+
+  /* The total does not add the chosen sensor. A template not written by the card
+     is only considered after the sensor was changed in this editor. */
+  _totalOutdated(r) {
+    if (!this._ownTotal(r)) return false;
+    if (!this._total) return !!this._srcChanged;
+    return this._total.source !== r.source_entity && !!(r.source_entity || this._srcChanged);
   }
 
   _changed(value) {
@@ -2160,26 +2447,54 @@ class HydrationCardEditor extends HTMLElement {
       detail: { config: JSON.parse(JSON.stringify(this._config)) }, bubbles: true, composed: true
     }));
     const after = hycResolve(this._config, this._hass).source_entity;
-    if (after !== before) this._syncSource(after);
+    if (after !== before) {
+      this._srcChanged = true;
+      this._hpMsg = null;
+    }
+    this._renderHelpersPanel();
   }
 
-  /* A new hydration sensor: the total of the day (when it is the card's own
-     template helper) is updated to add it. */
-  async _syncSource(source) {
+  _name(id) {
+    const s = this._hass.states && this._hass.states[id];
+    return (s && s.attributes && s.attributes.friendly_name) || id;
+  }
+
+  /* "Update total sensor": the total of the day adds the chosen sensor. */
+  async _updateTotal() {
+    if (this._hpBusy || !this._hass) return;
     const h = this._hass;
-    const r = hycResolve(this._config, h);
-    const ent = h.entities && h.entities[r.entity];
-    if (r.custom || r.customTotal || !(h.user && h.user.is_admin) || !(h.states && h.states[r.entity])) return;
-    if (ent && ent.platform && ent.platform !== "template") return;
     const lang = hycLang(h);
+    const r = hycResolve(this._config, h);
+    const source = r.source_entity;
+    this._hpBusy = "total";
+    this._hpMsg = null;
+    this._renderHelpersPanel();
     try {
       await hycUpdateSource(h, r.entity, source, r.logged_entity);
-      const name = source && h.states[source] && h.states[source].attributes && h.states[source].attributes.friendly_name;
-      this._hpMsg = source ? { text: hycT(lang, "ed_src_done", { source: name || source }), err: false }
-        : { text: hycT(lang, "ed_src_none"), err: false };
+      this._total = { source };
+      this._srcChanged = false;
+      this._hpMsg = { text: source ? hycT(lang, "ed_src_done", { source: this._name(source) }) : hycT(lang, "ed_src_none"), err: false };
     } catch (e) {
       this._hpMsg = { text: hycT(lang, "ed_src_fail", { error: hycErrText(e) }), err: true };
     }
+    this._hpBusy = null;
+    this._renderHelpersPanel();
+  }
+
+  /* "Update script": a script of an earlier version of the card. */
+  async _updateScript() {
+    if (this._hpBusy || !this._hass) return;
+    const lang = hycLang(this._hass);
+    this._hpBusy = "script";
+    this._hpMsg = null;
+    this._renderHelpersPanel();
+    try {
+      await hycUpdateScript(this._hass, hycResolve(this._config, this._hass).script);
+      this._hpMsg = { text: hycT(lang, "ed_hp_repaired"), err: false };
+    } catch (e) {
+      this._hpMsg = { text: hycT(lang, "script_fail", { error: hycErrText(e) }), err: true };
+    }
+    this._hpBusy = null;
     this._renderHelpersPanel();
   }
 
@@ -2200,10 +2515,18 @@ class HydrationCardEditor extends HTMLElement {
         ".hyc-hp button[disabled]{opacity:.55;cursor:default}" +
         ".hyc-hp-s{font-size:13px;color:var(--secondary-text-color)}" +
         ".hyc-hp-s.err{color:var(--error-color,#db4437)}" +
+        ".hyc-hp-n{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;padding:10px 12px;border-radius:10px;" +
+        "background:var(--secondary-background-color,rgba(127,127,127,.12))}" +
+        ".hyc-hp-n[hidden]{display:none}" +
+        ".hyc-hp-n span{flex:1 1 220px;min-width:0;font-size:13px;line-height:1.45;color:var(--primary-text-color);overflow-wrap:anywhere}" +
         "</style>" +
         '<div class="hyc-hp-t"></div><div class="hyc-hp-d"></div>' +
+        '<div class="hyc-hp-n hyc-hp-script" hidden><span></span><button type="button"></button></div>' +
+        '<div class="hyc-hp-n hyc-hp-total" hidden><span></span><button type="button"></button></div>' +
         '<div class="hyc-hp-row"><button type="button"></button><span class="hyc-hp-s"></span></div>';
-      box.querySelector("button").addEventListener("click", () => this._createHelpers());
+      box.querySelector(".hyc-hp-row button").addEventListener("click", () => this._createHelpers());
+      box.querySelector(".hyc-hp-script button").addEventListener("click", () => this._updateScript());
+      box.querySelector(".hyc-hp-total button").addEventListener("click", () => this._updateTotal());
       this._hp = box;
       this.appendChild(box);
     }
@@ -2214,9 +2537,26 @@ class HydrationCardEditor extends HTMLElement {
     const setup = hycSetupState(h, r);
     this._hp.querySelector(".hyc-hp-t").textContent = hycT(lang, "ed_hp_title");
     this._hp.querySelector(".hyc-hp-d").textContent = hycT(lang, "ed_hp_desc");
-    const btn = this._hp.querySelector("button"), st = this._hp.querySelector(".hyc-hp-s");
-    btn.textContent = hycT(lang, this._hpBusy ? "ed_hp_busy" : "ed_hp_button");
-    btn.hidden = !admin || r.custom || (setup.complete && !this._hpBusy);
+    const notice = (cls, show, text, label) => {
+      const n = this._hp.querySelector(cls);
+      n.hidden = !show;
+      if (!show) return;
+      const b = n.querySelector("button");
+      n.querySelector("span").textContent = text;
+      b.textContent = label;
+      b.disabled = !!this._hpBusy;
+    };
+    const old = admin && !r.custom && setup.found.script &&
+      hycScriptStatus(h, r.script, () => this._renderHelpersPanel()).old;
+    notice(".hyc-hp-script", old, hycT(lang, "script_old", { script: r.script }),
+      hycT(lang, this._hpBusy === "script" ? "script_busy" : "script_button"));
+    notice(".hyc-hp-total", this._totalOutdated(r), hycT(lang, r.source_entity ? "ed_src_need" : "ed_src_need_none",
+      { name: this._name(r.entity), entity: r.entity, source: r.source_entity ? this._name(r.source_entity) : "" }),
+      hycT(lang, this._hpBusy === "total" ? "script_busy" : "ed_src_button"));
+    const creating = this._hpBusy === "create";
+    const btn = this._hp.querySelector(".hyc-hp-row button"), st = this._hp.querySelector(".hyc-hp-s");
+    btn.textContent = hycT(lang, creating ? "ed_hp_busy" : "ed_hp_button");
+    btn.hidden = !admin || r.custom || (setup.complete && !creating);
     btn.disabled = !!this._hpBusy;
     if (this._hpMsg) {
       st.textContent = this._hpMsg.text;
@@ -2233,11 +2573,11 @@ class HydrationCardEditor extends HTMLElement {
   async _createHelpers() {
     if (this._hpBusy || !this._hass || !this._config) return;
     const lang = hycLang(this._hass);
-    this._hpBusy = true;
+    this._hpBusy = "create";
     this._hpMsg = null;
     this._renderHelpersPanel();
     const r = await hycSetup(this._hass, this._config);
-    this._hpBusy = false;
+    this._hpBusy = null;
     this._hpMsg = r.error
       ? { text: hycT(lang, "ed_hp_fail", { error: r.error }), err: true }
       : { text: hycT(lang, "ed_hp_done", { created: r.created, reused: r.reused }), err: false };

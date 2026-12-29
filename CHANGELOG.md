@@ -6,6 +6,30 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+The card now changes the configuration of Home Assistant only when an administrator presses a button that says
+what it does.
+
+### Changed
+
+- **Helpers are created only by a button.** When something is missing the card shows a notice that names it, with
+  **Create helpers**. A tap on a water button never creates anything, and a helper you deleted is not brought
+  back. **Create now** in the editor works as before.
+- **The script of 1.0.0 is updated only by a button.** Opening the editor or adding water no longer rewrites it: a
+  notice with **Update script** explains that all its steps are replaced, including any you added.
+- **The total sensor is updated only by a button.** Picking another hydration sensor in the editor no longer
+  rewrites it: a notice names the sensor that will change, next to **Update total sensor**, and comes back until
+  the total adds the chosen sensor.
+
+### Fixed
+
+- Creating the helpers never overwrites an existing `hydration_log_water` script: the card checks for it first,
+  and stops if it cannot tell.
+- The number helpers, the script and the automation are found, and the script is called correctly, even when both
+  their name and their entity id were changed.
+- With a total sensor chosen in the configuration (`entity`) the card never creates a second total, even when that
+  sensor is missing.
+- A `source_entity` that is not a valid entity id is refused instead of being written in the template of the total.
+
 ## [2.1.0] - 2026-12-22
 
 ### Changed

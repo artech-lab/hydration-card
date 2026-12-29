@@ -15,7 +15,7 @@ one tap (or tap the figure), with **undo**. If your phone tracks hydration (for 
 the companion app) its water is added to the total. The glass of version 1 is still available as
 `layout: classic`.
 
-Add it and it works: no YAML, no helpers to create by hand, no restarts.
+Add it, press **Create helpers** once and it works: no YAML, no restarts.
 
 <img src="https://raw.githubusercontent.com/artech-lab/hydration-card/main/images/preview.png" alt="The card with demo data: man and woman figures, English and Italian, dark and light theme, half way and goal reached" width="760">
 
@@ -23,9 +23,11 @@ Add it and it works: no YAML, no helpers to create by hand, no restarts.
 
 ## Features
 
-- **Zero configuration**: the first time an administrator adds water, the card creates its helpers in Home
-  Assistant by itself (see [How it works](#how-it-works)). The hydration sensor of your phone, if any, is
-  found automatically.
+- **One-button setup**: when its helpers are missing the card lists them, and an administrator creates them with
+  **Create helpers** (see [How it works](#how-it-works)). The hydration sensor of your phone, if any, is found
+  automatically.
+- **Nothing changes without asking**: the card changes the configuration of Home Assistant only when an
+  administrator presses a button that says what it does.
 - **A figure that fills up**: man or woman, water with two waves and bubbles in the color you choose, from
   the feet to the head. Tap it to add your main amount, press and hold it for the history.
 - **Zones**: *Active muscles* at 30% of the goal, *More energy* at 60%, *Clear mind* at 100%, each with the
@@ -50,7 +52,7 @@ Add it and it works: no YAML, no helpers to create by hand, no restarts.
 
 - Home Assistant 2024.8 or newer, with the default `automations.yaml` and `scripts.yaml` (every new
   installation has them).
-- An administrator account to add water the first time (afterwards every user can use the card).
+- An administrator account to create the helpers (afterwards every user can use the card).
 - Optional: a hydration sensor of the phone or of another integration, in mL, L, cL, dL or fl. oz. For
   example the *Daily hydration* sensor of the Android companion app, enabled in its Health Connect sensors.
 
@@ -83,8 +85,9 @@ type: custom:hydration-card
 
 Tap a quick button (or the figure, for the highlighted amount) to add water and the undo button to take it
 back. Tap the total, or press and hold the figure, to open the history of the total of the day. In the
-classic layout, tap the glass or the values. The first time, an administrator has to add water once: the card shows
-"Creating the helpers in Home Assistant..." for a few seconds and then works for everybody. Taps answer at once
+classic layout, tap the glass or the values. The first time, an administrator presses **Create helpers** in the
+notice on the card: after a few seconds the card works for everybody. Until then the water buttons add nothing
+and say so. Taps answer at once
 and are never lost: the total changes as soon as you tap, every tap is sent in order, even while Home Assistant
 is still answering the previous one, and without a connection the card waits for it to come back. If Home
 Assistant does not answer within 15 seconds the card says so: check the total before tapping again.
@@ -92,8 +95,9 @@ Assistant does not answer within 15 seconds the card says so: check the total be
 ## How it works
 
 The water you add has to live somewhere that every phone, tablet and automation can see, and that survives a
-cleared browser. So the card keeps it in Home Assistant, in five entities that it creates itself the first time
-an administrator adds water (or when you press **Create now** in the visual editor):
+cleared browser. So the card keeps it in Home Assistant, in five entities. When any of them is missing, a notice
+on the card names it, and the card creates it only when an administrator presses **Create helpers** (or
+**Create now** in the visual editor). Adding water never creates anything:
 
 | Entity | Type | What it does |
 | --- | --- | --- |
@@ -104,7 +108,9 @@ an administrator adds water (or when you press **Create now** in the visual edit
 | `automation.hydration_daily_reset` | Automation | At midnight sets the two numbers back to 0, and at startup if Home Assistant was off at midnight. |
 
 Their names are fixed English strings in every language, so entity ids are predictable. Entities that
-already exist with these names are reused: nothing is ever created twice. The card itself only shows the
+already exist with these names are reused. The number helpers, the script and the automation are
+recognised even if you changed both their name and their entity id; for the total sensor keep at least one of the
+two, or choose it with `entity`. An existing script is never overwritten by the creation. The card itself only shows the
 values of these entities and calls the script; the sums, the undo and the daily reset all happen in Home
 Assistant. Nothing is kept in the browser (no local storage, no cookies).
 
@@ -119,7 +125,10 @@ entities as a package: the card finds them and creates nothing.
 The card looks for a sensor with a volume unit and *hydration* (also *idratazione*, *water intake*) in its id,
 name or translation key, preferring a daily one on a device; template sensors and hidden entities are skipped.
 It is added to `sensor.hydration_today` when the helpers are created. To use another one, pick it in the
-editor (*Sensors and helpers → Hydration sensor of the app*): the card updates the total sensor for you.
+editor (*Sensors and helpers → Hydration sensor of the app*). The total sensor does not change by itself: the
+editor shows which sensor has to be updated, and **Update total sensor** replaces its template. The update is
+immediate and stays even if you then cancel the editor; if you skip it, the total keeps adding the previous
+sensor and the notice is there again the next time you open the editor.
 
 Water added in the hydration app of the phone reaches Home Assistant through the app; water added with the
 card stays in Home Assistant (the companion app cannot write to Health Connect). Log each drink in one place
@@ -223,8 +232,8 @@ is below 1500 mL, and with other cards (history graph, statistics, gauges).
 
 Delete the two number helpers and *Hydration today* in *Settings → Devices & services → Helpers*, the script
 *Hydration log water* in *Settings → Automations & scenes → Scripts* and the automation *Hydration daily
-reset* in *Settings → Automations & scenes*. If the card is still on a dashboard, it creates them again the next
-time an administrator adds water.
+reset* in *Settings → Automations & scenes*. If the card is still on a dashboard, it shows the notice with
+**Create helpers** again, but creates nothing until you press it.
 
 ## Languages
 
@@ -239,11 +248,15 @@ the phone app when it is named in your language, for example `"idratazione, acqu
 
 ## Troubleshooting
 
-- **"To start, an administrator adds water once"** — the helpers do not exist yet and only an administrator
-  can create them. An administrator taps a button once, or presses **Create now** in the visual editor.
+- **"To start, an administrator presses "Create helpers""** — the helpers do not exist yet and only an
+  administrator can create them, with **Create helpers** on the card or **Create now** in the visual editor.
+- **"Missing in Home Assistant"** — the listed helpers were not found: press **Create helpers**, or restore them
+  if you deleted or disabled them.
 - **"Could not create the helpers"** — the message gives the cause. Home Assistant needs the default
   `automation: !include automations.yaml` and `script: !include scripts.yaml` lines in `configuration.yaml`.
-  Fix the cause and add water again: the card continues where it stopped.
+  Fix the cause
+  and press the button again: the card continues where it stopped. If the script "already exists but is not
+  available", it is disabled or not valid: enable, fix or delete it.
 - **The water of the app is missing** — check that the sensor has a value and a volume unit, then pick it in
   the editor. With the Android companion app, enable the *Daily hydration* sensor in *Settings → Companion
   app → Manage sensors* and grant the Health Connect permission.
@@ -272,14 +285,21 @@ This card is a tracking aid, not a medical device. Ask your doctor about the rig
 especially with heart or kidney conditions. Health Connect and other product names belong to their respective
 owners; this project is not affiliated with them.
 
+## Upgrading to 2.2
+
+The card no longer creates or changes anything by itself: creating helpers, updating the script of 1.0.0 and
+changing the sensor added by the total each have their own button. If all your helpers exist, there is nothing to
+do.
+
 ## Upgrading from 1.x
 
 - The default layout is now the figure: add `layout: classic` to keep the glass of version 1.
 - The default quick buttons changed (sip 150 mL, glass 250 mL, bottle 500 mL, big bottle 750 mL). Buttons
   already set in your configuration do not change.
 - The helpers, their entity ids, the script fields and the automation are the same. A script created by 1.0.0
-  is repaired automatically the first time an administrator uses the card or opens its editor (only its
-  `sequence` is rewritten, see the changelog); a script kept in YAML has to be updated by hand from
+  may need an update for undo to work: the card and its editor show a notice to administrators, and **Update
+  script** rewrites its whole `sequence`, including any step you added (its other options are kept). A script kept
+  in YAML has to be updated by hand from
   [`examples/packages/hydration.yaml`](examples/packages/hydration.yaml).
 
 ## References

@@ -1,7 +1,7 @@
 # Hydration Card: the helpers of the card as a YAML package.
 #
-# The card creates the same entities by itself the first time an administrator
-# adds water: use this file only if you prefer to keep them in YAML.
+# The card creates the same entities when an administrator presses "Create
+# helpers": use this file only if you prefer to keep them in YAML.
 #
 # 1. Enable packages in configuration.yaml:
 #      homeassistant:

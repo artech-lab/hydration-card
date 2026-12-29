@@ -30,7 +30,7 @@ vm.runInContext(
   " hycLang, hycLocale, hycT, hycEsc, hycNumber, hycLitres, hycAmount, hycFactor, hycStateMl, hycMessageKey," +
   " hycSlug, hycHelperId, hycFind, hycDiscoverSource, hycResolve, hycSetupState, hycTotalTemplate," +
   " hycScriptConfig, hycAutomationConfig, hycCreateHelpers, hycUpdateSource, hycPresets, hycEditorSchema," +
-  " hycLabel, hycCleanConfig, hycGlassSvg, hycTemplateNames, hycSelfRefs, hycScriptNeedsRepair, hycRepairScript," +
+  " hycLabel, hycCleanConfig, hycGlassSvg, hycTemplateNames, hycSelfRefs, hycScriptNeedsRepair, hycRepairScript, hycCheckScript, hycScriptKey, hycReadSource, hycIsReset," +
   " hycQueue, hycWithTimeout, HYC_QUEUE_MAX, hycExpect, hycShown, hycFindWords };",
   ctx
 );
@@ -474,7 +474,7 @@ test("no variables step of the script reads a variable of the same step", () => 
   assert.deepEqual(plain(api.hycTemplateNames("{{ (states('a.b') | float(0)) if x is defined else y.z | default(w) }}")), ["x", "y", "w"]);
 });
 
-test("a script of 1.0.0 is repaired once, keeping its helpers and its other options", async () => {
+test("a script of 1.0.0 is updated on request, keeping its helpers and its other options", async () => {
   const s = plain(api.hycScriptConfig(LOGGED + "_2", LAST));
   const old = Object.assign({}, s, { alias: "My water", sequence: [{ variables: Object.assign({}, ...s.sequence.slice(0, 3).map((x) => x.variables)) }]
     .concat(s.sequence.slice(3)) });
@@ -483,6 +483,12 @@ test("a script of 1.0.0 is repaired once, keeping its helpers and its other opti
   assert.equal(api.hycScriptNeedsRepair(old), true);
   assert.equal(api.hycScriptNeedsRepair(s), false);
   assert.equal(api.hycScriptNeedsRepair(Object.assign({}, old, { description: "Mine" })), false, "only the card's own script");
+  assert.equal(await api.hycCheckScript(hass(old), SCRIPT), true);
+  assert.equal(await api.hycCheckScript(hass(s), SCRIPT), false);
+  assert.deepEqual(log.map((c) => c[0]), ["GET", "GET"], "the check only reads");
+  assert.equal(api.hycScriptNeedsRepair(Object.assign({}, old, { sequence: old.sequence.slice(0, 2) })), false,
+    "no update offered when the two helpers are not recognised");
+  log.length = 0;
   assert.equal(await api.hycRepairScript(hass(old), SCRIPT), "repaired");
   assert.deepEqual(plain(log[0].slice(0, 2)), ["GET", "config/script/config/hydration_log_water"]);
   assert.equal(log[1][0], "POST");
@@ -492,7 +498,8 @@ test("a script of 1.0.0 is repaired once, keeping its helpers and its other opti
   assert.equal(await api.hycRepairScript(hass(s), SCRIPT), "ok");
   assert.equal(log.length, 1, "nothing written");
   const fail = { callApi: async () => { throw new Error("404"); } };
-  assert.equal(await api.hycRepairScript(fail, SCRIPT), "skipped", "a YAML script cannot be read");
+  assert.equal(await api.hycCheckScript(fail, SCRIPT), false, "a YAML script cannot be read");
+  await assert.rejects(api.hycRepairScript(fail, SCRIPT), /404/, "a failed update is reported");
 });
 
 test("automation that starts again at midnight, also after a missed midnight", () => {
@@ -520,6 +527,9 @@ function helperHass(opts) {
       log.ws.push(msg);
       if (msg.type === "config/entity_registry/list") return registry;
       if (msg.type === "config/entity_registry/update") return {};
+      if (msg.type === "search/related") return { automation: Object.keys(opts.automations || {}).filter((id) =>
+        JSON.stringify(opts.automations[id]).indexOf(msg.item_id) >= 0) };
+      if (msg.type === "automation/config") return { config: opts.automations[msg.entity_id] };
       if (msg.type === "config/entity_registry/get") return registry.find((e) => e.entity_id === msg.entity_id) || null;
       if (msg.type === "input_number/create") {
         const id = slug(msg.name);
@@ -530,9 +540,16 @@ function helperHass(opts) {
     },
     callApi: async (method, path, data) => {
       log.api.push({ method, path, data });
+      if (method === "GET") {
+        if (opts.getError) throw opts.getError;
+        if (opts.savedScript) return opts.savedScript;
+        throw { status_code: 404, error: "Response error: 404", body: { message: "Resource not found" } };
+      }
+      if (method === "DELETE") return { message: "Flow aborted" };
       if (path.indexOf("config/automation/config/") === 0 || path.indexOf("config/script/config/") === 0) return { result: "ok" };
       if (path === "config/config_entries/flow") { flows += 1; return { type: "menu", flow_id: "f" + flows }; }
-      if (path === "config/config_entries/options/flow") return { type: "form", flow_id: "o1", step_id: "sensor" };
+      if (path === "config/config_entries/options/flow") return { type: "form", flow_id: "o1", step_id: "sensor",
+        data_schema: [{ name: "state", description: { suggested_value: opts.template } }] };
       if (path.indexOf("config/config_entries/options/flow/") === 0) return { type: "create_entry" };
       if (data.next_step_id) return { type: "form", flow_id: path.split("/").pop() };
       if (opts.failTemplate) return { type: "form", errors: { state: "invalid_template" } };
@@ -558,13 +575,13 @@ test("create helpers: a fresh install creates the five helpers with English name
     state_class: "measurement" }, "the sensor of the app is found by discovery");
   assert.deepEqual(plain(hass.log.ws.find((m) => m.type === "config/entity_registry/update")),
     { type: "config/entity_registry/update", entity_id: TOTAL, icon: "mdi:cup-water" });
-  const script = hass.log.api.find((c) => c.path.indexOf("config/script/config/") === 0);
+  const script = hass.log.api.find((c) => c.method === "POST" && c.path.indexOf("config/script/config/") === 0);
   assert.equal(script.path, "config/script/config/hydration_log_water");
   assert.deepEqual(plain(script.data), plain(api.hycScriptConfig(LOGGED, LAST)));
   const auto = hass.log.api.find((c) => c.path.indexOf("config/automation/config/") === 0);
   assert.match(auto.path, /^config\/automation\/config\/\d+$/);
   assert.deepEqual(plain(auto.data), plain(api.hycAutomationConfig(SCRIPT, LOGGED, LAST)));
-  assert.deepEqual(hass.log.api.map((c) => c.path.split("/").slice(0, 3).join("/")),
+  assert.deepEqual(hass.log.api.filter((c) => c.method === "POST").map((c) => c.path.split("/").slice(0, 3).join("/")),
     ["config/config_entries/flow", "config/config_entries/flow", "config/config_entries/flow", "config/script/config",
       "config/automation/config"], "order: numbers, sensor, script, automation");
 });
@@ -576,7 +593,7 @@ test("create helpers: entity ids taken from the registry; an explicit sensor of 
   assert.equal(r.ids.last, LAST + "_2");
   assert.equal(hass.log.api.find((c) => c.data && c.data.state).data.state,
     api.hycTotalTemplate("sensor.house_water_meter", LOGGED + "_2"));
-  assert.deepEqual(plain(hass.log.api.find((c) => c.path.indexOf("config/script/config/") === 0).data),
+  assert.deepEqual(plain(hass.log.api.find((c) => c.method === "POST" && c.path.indexOf("config/script/config/") === 0).data),
     plain(api.hycScriptConfig(LOGGED + "_2", LAST + "_2")));
   /* without any sensor of the app the total counts only the water added with the card */
   const none = helperHass({ extra: (add, states) => { delete states[PHONE]; } });
@@ -593,6 +610,87 @@ test("create helpers: existing helpers are reused, nothing is created twice", as
   assert.deepEqual([r.created, r.reused], [0, 5]);
   assert.equal(r.ids.automation, "automation.my_reset");
   assert.equal(hass.log.ws.length + hass.log.api.length, 0);
+});
+
+test("create helpers: a script already saved is never overwritten", async () => {
+  const posts = (h) => h.log.api.filter((c) => c.method === "POST" && c.path.indexOf("config/script/") === 0).length;
+  /* name and entity id changed by the user: found by its unique id and reused */
+  const renamed = helperHass({ extra: (add, states) => { states["script.my_water"] = { state: "off", attributes: { friendly_name: "My water" } }; } });
+  renamed.registry.push({ entity_id: "script.my_water", platform: "script", unique_id: "hydration_log_water" });
+  const r = await api.hycCreateHelpers(renamed, {}, 0);
+  assert.equal(r.error, null);
+  assert.equal(r.ids.script, "script.my_water");
+  assert.equal(posts(renamed), 0);
+  assert.equal(api.hycResolve({}, renamed).script, "script.my_water", "the card uses it from now on");
+  assert.equal(await api.hycScriptKey(renamed, "script.my_water"), "hydration_log_water", "its service keeps the original key");
+  /* saved, but without an entity (disabled or not valid) */
+  const saved = helperHass({ savedScript: { alias: "Mine" } });
+  assert.match((await api.hycCreateHelpers(saved, {}, 0)).error, /already exists/);
+  assert.equal(posts(saved), 0);
+  /* not known whether it exists: nothing is written */
+  const broken = helperHass({ getError: { status_code: 500, error: "Response error: 500" } });
+  assert.match((await api.hycCreateHelpers(broken, {}, 0)).error, /500/);
+  assert.equal(posts(broken), 0);
+});
+
+test("create helpers: a renamed daily reset is reused, another automation is not mistaken for it", async () => {
+  const mine = { alias: "Report", description: "Mine", actions: [{ action: "notify.me",
+    data: { message: "{{ states('" + LOGGED + "') }} {{ states('" + LAST + "') }}" } }] };
+  const reset = Object.assign(plain(api.hycAutomationConfig(SCRIPT, LOGGED, LAST)), { alias: "Midnight water" });
+  const run = async (automations) => {
+    const hass = helperHass({ automations });
+    for (const id of [LOGGED, LAST, TOTAL, SCRIPT].concat(Object.keys(automations))) hass.states[id] = { state: "on", attributes: {} };
+    const r = await api.hycCreateHelpers(hass, {}, 0);
+    assert.equal(r.error, null);
+    return [r.created, r.ids.automation, hass.log.api.filter((c) => c.method === "POST").length];
+  };
+  assert.deepEqual(await run({ "automation.report": mine, "automation.midnight": reset }), [0, "automation.midnight", 0]);
+  assert.deepEqual(await run({ "automation.report": mine }), [1, AUTO, 1], "created when there is none");
+  /* recognised by what it does, also with another description and the keys of the visual editor */
+  const edited = { description: "", triggers: reset.trigger, actions: reset.action };
+  assert.equal(api.hycIsReset(edited, LOGGED, LAST), true);
+  assert.equal(api.hycIsReset({ actions: [{ action: "input_number.set_value", target: { entity_id: LOGGED }, data: { value: 0 } }] }, LOGGED, LAST), false);
+  assert.equal(api.hycIsReset({ actions: [Object.assign({}, reset.action[0], { data: { value: 100 } })] }, LOGGED, LAST), false);
+});
+
+test("create helpers: a total chosen by the user is never replaced or created again", async () => {
+  const hass = helperHass();
+  const c = { entity: "sensor.my_total" };
+  const r = await api.hycCreateHelpers(hass, c, 0);
+  assert.equal(r.error, null);
+  assert.equal(r.ids.total, "sensor.my_total");
+  assert.equal(hass.log.api.filter((x) => x.path.indexOf("config/config_entries/flow") === 0).length, 0, "no second total");
+  assert.equal(api.hycSetupState(hass, api.hycResolve(c, hass)).found.total, true, "not listed among the helpers to create");
+});
+
+test("create helpers: the icon is set only on the sensor just created", async () => {
+  const hass = helperHass();
+  const push = hass.registry.push;
+  hass.registry.push = (e) => (e.platform === "template" ? 0 : push.call(hass.registry, e));
+  assert.equal((await api.hycCreateHelpers(hass, {}, 0)).error, null);
+  assert.equal(hass.log.ws.filter((x) => x.type === "config/entity_registry/update").length, 0);
+});
+
+test("only a valid entity id enters the template of the total", async () => {
+  const bad = "sensor.x') }}{{ states('sensor.other";
+  assert.throws(() => api.hycTotalTemplate(bad, LOGGED), /not a valid entity id/);
+  const hass = helperHass();
+  assert.match((await api.hycCreateHelpers(hass, { source_entity: bad }, 0)).error, /not a valid entity id/);
+  assert.equal(hass.log.api.filter((x) => x.data && x.data.state).length, 0, "nothing sent");
+});
+
+test("the sensor added by the total is read without saving anything", async () => {
+  const read = async (template) => {
+    const hass = helperHass({ template });
+    hass.registry.push({ entity_id: TOTAL, platform: "template", config_entry_id: "entry1" });
+    const r = await api.hycReadSource(hass, TOTAL, LOGGED);
+    assert.deepEqual(hass.log.api.map((c) => c.method + " " + c.path),
+      ["POST config/config_entries/options/flow", "DELETE config/config_entries/options/flow/o1"], "opened and closed");
+    return r && plain(r);
+  };
+  assert.deepEqual(await read(api.hycTotalTemplate(PHONE, LOGGED)), { source: PHONE });
+  assert.deepEqual(await read(api.hycTotalTemplate(null, LOGGED)), { source: null });
+  assert.equal(await read("{{ states('sensor.mine') }}"), null, "a template of the user");
 });
 
 test("taps are queued in order, never dropped, and a failure does not stop the next", async () => {
