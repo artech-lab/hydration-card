@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-29
+
 ### Fixed
 
 - One vibration for each tap: the second one, when Home Assistant confirmed the addition or the undo, felt like
@@ -121,7 +123,8 @@ First public release.
 - English and Italian, numbers in the format of the Home Assistant profile; visual editor for every option.
 - YAML package `examples/packages/hydration.yaml` with the same helpers.
 
-[Unreleased]: https://github.com/artech-lab/hydration-card/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/artech-lab/hydration-card/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/artech-lab/hydration-card/releases/tag/v2.2.1
 [2.2.0]: https://github.com/artech-lab/hydration-card/releases/tag/v2.2.0
 [2.1.0]: https://github.com/artech-lab/hydration-card/releases/tag/v2.1.0
 [2.0.0]: https://github.com/artech-lab/hydration-card/releases/tag/v2.0.0
