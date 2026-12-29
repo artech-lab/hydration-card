@@ -2156,8 +2156,9 @@ class HydrationCard extends HTMLElement {
       try {
         await this._call(job);
         entry.done = true;
+        /* no vibration here: the tap already gave one, and a late answer
+           would feel like a second tap */
         this._note(null);
-        hycHaptic("success");
       } catch (e) {
         this._drop(entry);
         this._fail(e);

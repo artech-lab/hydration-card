@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- One vibration for each tap: the second one, when Home Assistant confirmed the addition or the undo, felt like
+  another tap when the answer was slow. A failed tap still vibrates again to tell you.
+
 ## [2.2.0] - 2026-12-29
 
 The card now changes the configuration of Home Assistant only when an administrator presses a button that says
