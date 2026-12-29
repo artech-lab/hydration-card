@@ -541,7 +541,7 @@ await page.waitForTimeout(650);
 await page.evaluate(() => { const f = window.card.shadowRoot.getElementById("fig"); f.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); f.click(); });
 await settle();
 assert.deepEqual(await page.evaluate(() => [window.HA.log.more.length, window.HA.log.services.length]), [2, 4]);
-// one vibration for each tap, also when the answer is late; a second one only for an error
+// no vibration: neither for a tap nor for an error
 const haptics = await page.evaluate(async () => {
   const got = [];
   const on = (ev) => got.push(ev.detail);
@@ -563,7 +563,7 @@ const haptics = await page.evaluate(async () => {
   window.removeEventListener("haptic", on);
   return out;
 });
-assert.deepEqual(haptics, { add: ["light"], undo: ["light"], error: ["light", "failure"] });
+assert.deepEqual(haptics, { add: [], undo: [], error: [] });
 // quick taps while Home Assistant is slow: none is lost, one call at a time, in order
 const quick = await page.evaluate(async () => {
   const h = window.card._h;

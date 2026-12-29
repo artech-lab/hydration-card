@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- The vibration in the companion app: it was not reliable on phones. The toast, the total and the error message
+  still answer every tap.
+
 ## [2.2.1] - 2026-12-29
 
 ### Fixed

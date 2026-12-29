@@ -662,14 +662,6 @@ function hycGlassesLeft(total, target, glass) {
   return Math.max(0, Math.ceil((target - total) / g));
 }
 
-function hycHaptic(kind) {
-  try {
-    window.dispatchEvent(new CustomEvent("haptic", { detail: kind || "light" }));
-  } catch (e) {
-    /* no haptic feedback outside the companion app */
-  }
-}
-
 /* ------------------------------------------------------------------ */
 /* Helpers and discovery                                               */
 /* ------------------------------------------------------------------ */
@@ -1648,7 +1640,6 @@ class HydrationCard extends HTMLElement {
       timer = setTimeout(() => {
         timer = null;
         this._long = true;
-        hycHaptic("medium");
         this._moreInfo();
       }, 500);
     });
@@ -1947,7 +1938,6 @@ class HydrationCard extends HTMLElement {
     }
     this._setupBusy = null;
     this._setupErr = err;
-    hycHaptic(err ? "failure" : "success");
     this._sig = null;
     this._render();
   }
@@ -2113,7 +2103,6 @@ class HydrationCard extends HTMLElement {
     if (found.script && found.logged && found.last) return true;
     const admin = !!(this._h.user && this._h.user.is_admin);
     this._note(hycT(this._lang, admin ? "setup_first" : "need_admin"), false);
-    hycHaptic("failure");
     return false;
   }
 
@@ -2132,7 +2121,6 @@ class HydrationCard extends HTMLElement {
   }
 
   _fail(e) {
-    hycHaptic("failure");
     if (e && e.hycTimeout) e = { hyc: hycT(this._lang, "no_answer") };
     if (e && e.hyc) {
       this._note(e.hyc, true);
@@ -2156,8 +2144,6 @@ class HydrationCard extends HTMLElement {
       try {
         await this._call(job);
         entry.done = true;
-        /* no vibration here: the tap already gave one, and a late answer
-           would feel like a second tap */
         this._note(null);
       } catch (e) {
         this._drop(entry);
@@ -2167,7 +2153,6 @@ class HydrationCard extends HTMLElement {
       }
     });
     if (!run) {
-      hycHaptic("failure");
       return;
     }
     if (!this._opt) {
@@ -2175,7 +2160,6 @@ class HydrationCard extends HTMLElement {
       this._opt = { base: { value: d.value, logged: d.logged, last: d.last }, jobs: [], doneAt: 0 };
     }
     this._opt.jobs.push(entry);
-    hycHaptic("light");
     this._toast(job.undo ? "-" + hycAmount(this._h, before.last) : "+" + hycAmount(this._h, job.amount), !!job.undo);
     this._sig = null;
     this._render();
