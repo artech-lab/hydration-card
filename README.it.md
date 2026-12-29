@@ -36,7 +36,8 @@ Aggiungila, premi **Crea helper** una volta e funziona: niente YAML, nessun riav
   dormire (vedi [Quando bere](#quando-bere)). La card ti dice se sei avanti, in linea o indietro.
 - **Serie**: i giorni di fila con l'obiettivo raggiunto, letti dalle statistiche di Home Assistant.
 - **Pulsanti rapidi**: quattro pulsanti configurabili (di default sorso 150 mL, bicchiere 250 mL, borraccia
-  500 mL, bottiglia 750 mL), quello principale evidenziato, con l'avviso "+250 mL".
+  500 mL, bottiglia 750 mL), quello principale evidenziato, con una leggera
+  vibrazione nell'app companion e l'avviso "+250 mL".
 - **Annulla** l'ultima quantità (il pulsante è disattivato quando non c'è niente da annullare).
 - **Aspetto classico**: il bicchiere animato della versione 1, con `layout: classic`.
 - **I dati restano in Home Assistant**: nel browser non viene salvato né calcolato nulla. Il totale del giorno

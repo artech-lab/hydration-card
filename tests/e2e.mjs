@@ -500,6 +500,9 @@ const b8 = await page.evaluate(() => {
     grid: window.card.getGridOptions(), stats: window.HA.log.ws.filter((m) => m.type === "recorder/statistics_during_period") };
 });
 assert.equal(b8.water, "translateY(134px)", "level: 256 - (256 - 12) * 0.5");
+assert.deepEqual(await page.evaluate(() => { const r = window.card.shadowRoot;
+  return [r.querySelector(".glow .water").style.transform, r.querySelectorAll(".glow .wv, .glow .bub").length]; }),
+  ["translateY(134px)", 0], "the glow follows the level and has nothing animated inside");
 assert.equal(b8.fig, "1.25 L of 2.50 L. Tap to add 250 mL");
 assert.deepEqual(b8.btns, ["+150Sip", "+250Glass*", "+500Bottle", "+750Big bottle"]);
 assert.deepEqual(b8.undo, [false, "Undo last addition (+250 mL)"]);
@@ -541,7 +544,7 @@ await page.waitForTimeout(650);
 await page.evaluate(() => { const f = window.card.shadowRoot.getElementById("fig"); f.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); f.click(); });
 await settle();
 assert.deepEqual(await page.evaluate(() => [window.HA.log.more.length, window.HA.log.services.length]), [2, 4]);
-// no vibration: neither for a tap nor for an error
+// one vibration for each press, none for the answer, late or wrong
 const haptics = await page.evaluate(async () => {
   const got = [];
   const on = (ev) => got.push(ev.detail);
@@ -563,7 +566,7 @@ const haptics = await page.evaluate(async () => {
   window.removeEventListener("haptic", on);
   return out;
 });
-assert.deepEqual(haptics, { add: [], undo: [], error: [] });
+assert.deepEqual(haptics, { add: ["light"], undo: ["light"], error: ["light"] });
 // quick taps while Home Assistant is slow: none is lost, one call at a time, in order
 const quick = await page.evaluate(async () => {
   const h = window.card._h;

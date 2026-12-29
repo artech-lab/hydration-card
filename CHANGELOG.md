@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The light vibration when a button is pressed is back in the companion app: one for each press, none when Home
+  Assistant answers.
+- The figure needs much less work to draw: the glow is no longer calculated again at every frame of the waves and
+  the bubbles.
+
 ## [2.2.2] - 2026-12-29
 
 ### Removed

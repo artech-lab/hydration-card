@@ -662,6 +662,12 @@ function hycGlassesLeft(total, target, glass) {
   return Math.max(0, Math.ceil((target - total) / g));
 }
 
+/* A light vibration in the companion app when a button is pressed. Only then: a
+   second one at the answer of Home Assistant would feel like another tap. */
+function hycHaptic() {
+  window.dispatchEvent(new CustomEvent("haptic", { detail: "light" }));
+}
+
 /* ------------------------------------------------------------------ */
 /* Helpers and discovery                                               */
 /* ------------------------------------------------------------------ */
@@ -1464,6 +1470,7 @@ function hycFigureSvg(figure) {
   let wave = "M" + V.x + " 0";
   for (let x = V.x; x < V.x + V.w + 122; x += 30.5) wave += " q15.25 " + (((x - V.x) / 30.5) % 2 ? 5 : -5) + " 30.5 0";
   wave += " V30 H" + V.x + " Z";
+  const deep = '<rect x="' + V.x + '" y="3" width="' + V.w + '" height="' + (V.h + 10) + '" fill="url(#hycDeep)"/>';
   let dots = "";
   for (const z of HYC_ZONES) dots += '<circle class="dot" data-z="' + z.key + '" cx="' + f[z.point][0] + '" cy="' + f[z.point][1] + '" r="3.5"/>';
   return '<svg viewBox="' + V.x + " " + V.y + " " + V.w + " " + V.h + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' +
@@ -1474,11 +1481,13 @@ function hycFigureSvg(figure) {
     '<stop offset="0.35" style="stop-color:' + w + '"/>' +
     '<stop offset="1" style="stop-color:color-mix(in srgb, ' + w + ' 72%, black)"/></linearGradient></defs>' +
     '<rect class="shell" x="' + V.x + '" y="' + V.y + '" width="' + V.w + '" height="' + V.h + '" mask="url(#hycFig)"/>' +
-    '<g class="glow"><g mask="url(#hycFig)"><g class="water" id="water" style="transform:translateY(' + V.feet + 'px)">' +
-    '<rect x="' + V.x + '" y="3" width="' + V.w + '" height="' + (V.h + 10) + '" fill="url(#hycDeep)"/>' +
+    /* the glow is on a still copy of the water: around the waves and the bubbles
+       its blur would be calculated again at every frame */
+    '<g class="glow"><g mask="url(#hycFig)"><g class="water" style="transform:translateY(' + V.feet + 'px)">' + deep + "</g></g></g>" +
+    '<g mask="url(#hycFig)"><g class="water" id="water" style="transform:translateY(' + V.feet + 'px)">' + deep +
     '<path class="wv wv1" d="' + wave + '"/><g transform="translate(-15 1)"><path class="wv wv2" d="' + wave + '"/></g>' +
     '<g id="bubbles"><circle class="bub" cx="112" r="2.6"/><circle class="bub" cx="138" r="2"/><circle class="bub" cx="125" r="1.7"/></g>' +
-    "</g></g></g>" + dots + "</svg>";
+    "</g></g>" + dots + "</svg>";
 }
 
 /* y of the water surface for a fraction of the goal (above the head when full). */
@@ -1919,6 +1928,7 @@ class HydrationCard extends HTMLElement {
   async _setupTap() {
     const need = this._setupKind;
     if (this._setupBusy || !need || !this._h) return;
+    hycHaptic();
     this._setupBusy = need;
     this._setupErr = null;
     this._note(null);
@@ -1972,9 +1982,10 @@ class HydrationCard extends HTMLElement {
       percent: v === null ? "--%" : Math.round(Math.min(999, p * 100)) + "%" });
     /* water level, bubbles */
     const level = hycWaterLevel(this._figure, p);
-    const water = root.getElementById("water");
-    water.style.transform = "translateY(" + level.toFixed(1) + "px)";
-    water.style.opacity = p > 0 ? "1" : "0";
+    for (const water of root.querySelectorAll(".water")) {
+      water.style.transform = "translateY(" + level.toFixed(1) + "px)";
+      water.style.opacity = p > 0 ? "1" : "0";
+    }
     const bubbles = root.getElementById("bubbles");
     bubbles.style.display = p > 0.08 ? "" : "none";
     const from = HYC_VIEWBOX.feet - 8 - level;
@@ -2160,6 +2171,7 @@ class HydrationCard extends HTMLElement {
       this._opt = { base: { value: d.value, logged: d.logged, last: d.last }, jobs: [], doneAt: 0 };
     }
     this._opt.jobs.push(entry);
+    hycHaptic();
     this._toast(job.undo ? "-" + hycAmount(this._h, before.last) : "+" + hycAmount(this._h, job.amount), !!job.undo);
     this._sig = null;
     this._render();

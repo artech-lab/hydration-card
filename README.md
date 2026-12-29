@@ -36,8 +36,8 @@ Add it, press **Create helpers** once and it works: no YAML, no restarts.
   [When to drink](#when-to-drink)). The card tells you if you are ahead, on track or behind.
 - **Streak**: the days in a row with the goal reached, read from the statistics of Home Assistant.
 - **Quick buttons**: four configurable buttons (by default sip 150 mL, glass 250 mL, bottle 500 mL,
-  big bottle 750 mL), the main one highlighted, with a "+250 mL"
-  toast.
+  big bottle 750 mL), the main one highlighted, with a light vibration in the companion app and a
+  "+250 mL" toast.
 - **Undo** the last amount (the button is disabled when there is nothing to undo).
 - **Classic layout**: the animated glass of version 1, with `layout: classic`.
 - **Your data stays in Home Assistant**: nothing is stored or calculated in the browser. The total of the day
