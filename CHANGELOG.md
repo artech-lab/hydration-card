@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.2.3] - 2026-12-29
+
 ### Changed
 
 - The light vibration when a button is pressed is back in the companion app: one for each press, none when Home
@@ -137,7 +139,8 @@ First public release.
 - English and Italian, numbers in the format of the Home Assistant profile; visual editor for every option.
 - YAML package `examples/packages/hydration.yaml` with the same helpers.
 
-[Unreleased]: https://github.com/artech-lab/hydration-card/compare/v2.2.2...HEAD
+[Unreleased]: https://github.com/artech-lab/hydration-card/compare/v2.2.3...HEAD
+[2.2.3]: https://github.com/artech-lab/hydration-card/releases/tag/v2.2.3
 [2.2.2]: https://github.com/artech-lab/hydration-card/releases/tag/v2.2.2
 [2.2.1]: https://github.com/artech-lab/hydration-card/releases/tag/v2.2.1
 [2.2.0]: https://github.com/artech-lab/hydration-card/releases/tag/v2.2.0

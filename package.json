@@ -1,6 +1,6 @@
 {
   "name": "hydration-card",
-  "version": "2.2.2",
+  "version": "2.2.3",
   "description": "Home Assistant dashboard card for the water you drink each day: a figure that fills up with water, daily goal, drinking schedule, streak, quick buttons, undo.",
   "private": true,
   "license": "GPL-3.0-or-later",
